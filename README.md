@@ -8,13 +8,21 @@ Clinic chains often run each branch on separate tools. Patients struggle to find
 
 ## Current status
 
-**Phase 1 (project setup) is complete.** It provides:
+**Phase 1: project setup**
 
 - A Django REST API connected to PostgreSQL, with a custom user model
 - A health check endpoint and Swagger documentation
 - A React landing page that shows the backend connection status
 
-None of the features below are implemented yet.
+**Phase 2: database models**
+
+- 12 models covering accounts, clinics, doctors, appointments, queues, medical records, AI summaries and notifications
+- PostgreSQL constraints that prevent double booking and overlapping doctor slots
+- Django Admin for every model
+
+See the [database schema](docs/database-schema.md) for the ER diagram, constraints and design decisions.
+
+The features below do not have APIs or screens yet.
 
 ## Planned features
 
@@ -44,11 +52,21 @@ Planned for later phases: Simple JWT, Redis, Celery, Django Channels, LLM integr
 ```text
 careflow/
 ├── backend/
-│   ├── apps/accounts/     # Custom user model
+│   ├── apps/
+│   │   ├── common.py          # Shared base model
+│   │   ├── accounts/          # User and Patient
+│   │   ├── clinics/           # Clinic and Department
+│   │   ├── doctors/           # Doctor and AvailabilitySlot
+│   │   ├── appointments/      # Appointment and QueueEntry
+│   │   ├── medical_records/   # MedicalRecord and Prescription
+│   │   ├── ai_assistant/      # AISummary
+│   │   └── notifications/     # Notification
 │   ├── config/            # Settings, URLs, health check and its tests
 │   ├── manage.py
 │   ├── requirements.txt
 │   └── .env.example
+├── docs/
+│   └── database-schema.md
 ├── frontend/
 │   ├── public/
 │   ├── src/
@@ -111,6 +129,10 @@ Edit `.env` to set `DJANGO_SECRET_KEY` and `DB_PASSWORD`, then apply migrations:
 python manage.py migrate
 ```
 
+Migrations also install PostgreSQL's bundled `btree_gist` extension. `careflow_user` can do this because it owns the database.
+
+To use Django Admin, create an account with `python manage.py createsuperuser`.
+
 ### 3. Frontend
 
 ```bash
@@ -163,6 +185,7 @@ npm run dev
 |---|---|
 | Frontend | http://localhost:5173 |
 | Health check | http://localhost:8000/api/health/ |
+| Django Admin | http://localhost:8000/admin/ |
 | Swagger UI | http://localhost:8000/api/docs/ |
 | OpenAPI schema | http://localhost:8000/api/schema/ |
 
