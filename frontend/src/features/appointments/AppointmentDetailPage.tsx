@@ -8,6 +8,7 @@ import PageHeader from '../../components/common/PageHeader'
 import StatusBadge from '../../components/common/StatusBadge'
 import { useCurrentUser } from '../../context/auth'
 import { useApi } from '../../hooks/useApi'
+import { APPOINTMENT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { homePaths } from '../../routes/access'
 import { fetchAppointment } from '../../services/appointmentService'
 import { fetchRecords } from '../../services/recordService'
@@ -23,6 +24,7 @@ export default function AppointmentDetailPage() {
   const { role } = useCurrentUser()
   const home = homePaths[role]
   const appointment = useApi(`appointment:${id}`, (signal) => fetchAppointment(id, signal))
+  useLiveReload(appointment.reload, APPOINTMENT_EVENTS)
   const isCompleted = appointment.data?.status === 'COMPLETED'
   const record = useApi(isCompleted ? `record-for:${id}` : null, async (signal) => {
     const { results } = await fetchRecords({ appointment: id }, signal)

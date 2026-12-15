@@ -28,6 +28,11 @@ htmlcov/
 /backend/staticfiles/
 /backend/media/
 
+# Celery Beat and Redis runtime files
+celerybeat-schedule*
+celerybeat.pid
+dump.rdb
+
 # Node / Vite
 node_modules/
 dist/

@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
-import { useCurrentUser } from '../../context/auth'
+import { useAuth, useCurrentUser } from '../../context/auth'
+import { startRealtime, stopRealtime } from '../../services/realtime'
 import Dialog from '../common/Dialog'
 import Navbar from './Navbar'
 import Sidebar from './Sidebar'
 
 export default function DashboardLayout() {
-  const { role } = useCurrentUser()
+  const { id, role } = useCurrentUser()
+  const { reloadUser } = useAuth()
   const { pathname } = useLocation()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
+
+  // Logging out unmounts this layout, which closes the connection.
+  useEffect(() => {
+    startRealtime(reloadUser)
+    return stopRealtime
+  }, [id, reloadUser])
 
   useEffect(() => {
     // Braces matter: newer browsers return a Promise here, which React would

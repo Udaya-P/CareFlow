@@ -10,6 +10,7 @@ import Select from '../../components/forms/Select'
 import { useCurrentUser } from '../../context/auth'
 import { useApi } from '../../hooks/useApi'
 import { useFilters } from '../../hooks/useFilters'
+import { APPOINTMENT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { fetchAppointments } from '../../services/appointmentService'
 import type { Appointment } from '../../types/api'
 import { dateOf, formatDate, formatTime, today } from '../../utils/dates'
@@ -36,6 +37,7 @@ export default function StaffAppointments() {
   const appointments = useApi(`appointments:${JSON.stringify(request)}`, (signal) =>
     fetchAppointments(request, signal),
   )
+  useLiveReload(appointments.reload, APPOINTMENT_EVENTS)
 
   const columns: Column<Appointment>[] = [
     {

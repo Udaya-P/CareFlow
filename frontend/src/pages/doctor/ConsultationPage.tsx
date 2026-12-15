@@ -14,6 +14,7 @@ import PrescriptionEditor from '../../features/records/PrescriptionEditor'
 import RecordDetails from '../../features/records/RecordDetails'
 import RecordForm from '../../features/records/RecordForm'
 import { useApi } from '../../hooks/useApi'
+import { VISIT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { useMutation } from '../../hooks/useMutation'
 import { useUnsavedChanges } from '../../hooks/useUnsavedChanges'
 import { fetchAppointment } from '../../services/appointmentService'
@@ -39,6 +40,8 @@ export default function ConsultationPage() {
   const { run, isPending } = useMutation()
   const showToast = useToast()
   const hasUnsavedChanges = isRecordDirty || isPrescriptionDirty
+  // Loading could replace what the doctor is typing, so wait until it is saved.
+  useLiveReload(visit.reload, VISIT_EVENTS, { isPaused: hasUnsavedChanges || isPending })
   const blocker = useUnsavedChanges(hasUnsavedChanges)
 
   const changeStatus = async (action: 'start-consultation' | 'complete-consultation') => {

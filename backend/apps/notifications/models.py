@@ -14,6 +14,13 @@ class Notification(models.Model):
         QUEUE_UPDATE = "QUEUE_UPDATE", "Queue update"
         GENERAL = "GENERAL", "General"
 
+    class EmailStatus(models.TextChoices):
+        NONE = "NONE", "Not requested"
+        PENDING = "PENDING", "Pending"
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+        SKIPPED = "SKIPPED", "Skipped"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # The user and created_at index below already covers user.
     user = models.ForeignKey(
@@ -37,6 +44,14 @@ class Notification(models.Model):
     is_read = models.BooleanField(default=False)
     read_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Identifies what the notification is about, such as "reminder-1h:<id>", so
+    # the same one is never created twice. Null means it cannot repeat.
+    event_key = models.CharField(max_length=80, null=True, blank=True, editable=False)
+    email_status = models.CharField(
+        max_length=10, choices=EmailStatus, default=EmailStatus.NONE, editable=False
+    )
+    # When a worker last took the email to send it. See email.py.
+    email_claimed_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-created_at"]
@@ -46,6 +61,11 @@ class Notification(models.Model):
             ),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["user", "event_key"],
+                name="notification_unique_event_per_user",
+                violation_error_message="This user already has this notification.",
+            ),
             models.CheckConstraint(
                 condition=Q(is_read=True, read_at__isnull=False)
                 | Q(is_read=False, read_at__isnull=True),

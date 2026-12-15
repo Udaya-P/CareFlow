@@ -10,7 +10,7 @@ import TokenTicket from '../../components/common/TokenTicket'
 import { useCurrentUser } from '../../context/auth'
 import AppointmentList from '../../features/appointments/AppointmentList'
 import { useApi } from '../../hooks/useApi'
-import { usePolling } from '../../hooks/usePolling'
+import { VISIT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { countAppointments, fetchAppointments } from '../../services/appointmentService'
 import { countQueue, fetchQueue } from '../../services/queueService'
 import { addDays, dateOf, formatDate, today } from '../../utils/dates'
@@ -46,7 +46,7 @@ async function loadDashboard(signal: AbortSignal) {
 export default function DoctorDashboard() {
   const user = useCurrentUser()
   const dashboard = useApi(`doctor-dashboard:${today()}`, loadDashboard)
-  usePolling(dashboard.reload)
+  useLiveReload(dashboard.reload, VISIT_EVENTS, { delay: 1000 })
 
   return (
     <>

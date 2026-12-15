@@ -15,6 +15,7 @@ const page = (load: () => Promise<{ default: ComponentType }>) => ({
 })
 
 const account = page(() => import('../pages/account/AccountPage'))
+const notifications = page(() => import('../features/notifications/NotificationsPage'))
 const appointmentDetail = page(
   () => import('../features/appointments/AppointmentDetailPage'),
 )
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
           { path: 'queue', ...page(() => import('../pages/patient/PatientQueuePage')) },
           { path: 'records', ...records },
           { path: 'records/:id', ...recordDetail },
+          { path: 'notifications', ...notifications },
           { path: 'account', ...account },
           { path: '*', Component: NotFoundPage },
         ],
@@ -76,6 +78,7 @@ export const router = createBrowserRouter([
           },
           { path: 'records', ...records },
           { path: 'records/:id', ...recordDetail },
+          { path: 'notifications', ...notifications },
           { path: 'account', ...account },
           { path: '*', Component: NotFoundPage },
         ],
@@ -90,6 +93,7 @@ export const router = createBrowserRouter([
           },
           { path: 'appointments', ...staffAppointments },
           { path: 'queue', ...queueBoard },
+          { path: 'notifications', ...notifications },
           { path: 'account', ...account },
           { path: '*', Component: NotFoundPage },
         ],
@@ -102,6 +106,7 @@ export const router = createBrowserRouter([
           { path: 'appointments', ...staffAppointments },
           { path: 'queue', ...queueBoard },
           { path: 'clinics', ...page(() => import('../pages/admin/ClinicDirectoryPage')) },
+          { path: 'notifications', ...notifications },
           { path: 'account', ...account },
           { path: '*', Component: NotFoundPage },
         ],

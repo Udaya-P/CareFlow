@@ -1,10 +1,12 @@
 import { LogOut, Menu } from 'lucide-react'
 import { Link } from 'react-router'
 import { useAuth, useCurrentUser } from '../../context/auth'
+import NotificationBell from '../../features/notifications/NotificationBell'
 import { confirmDiscard } from '../../hooks/useUnsavedChanges'
 import { homePaths } from '../../routes/access'
 import Button from '../common/Button'
 import Brand from './Brand'
+import LiveIndicator from './LiveIndicator'
 import { roleLabels } from './navigation'
 
 interface Props {
@@ -29,6 +31,7 @@ export default function Navbar({ isMenuOpen, onOpenMenu }: Props) {
         <Menu aria-hidden className="size-6" />
       </button>
       <Brand to={home} />
+      <LiveIndicator />
       <Link
         to={`${home}/account`}
         className="ml-auto min-w-0 rounded-lg px-2 py-1 text-right hover:bg-slate-100"
@@ -38,6 +41,7 @@ export default function Navbar({ isMenuOpen, onOpenMenu }: Props) {
         </span>
         <span className="block truncate text-xs text-slate-600">{roleLabels[user.role]}</span>
       </Link>
+      <NotificationBell />
       <Button
         variant="secondary"
         size="small"

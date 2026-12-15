@@ -175,6 +175,9 @@ erDiagram
         boolean is_read
         timestamptz read_at "nullable"
         timestamptz created_at
+        varchar event_key "nullable"
+        varchar email_status
+        timestamptz email_claimed_at "nullable"
     }
 ```
 
@@ -203,7 +206,7 @@ The diagram cannot show one important rule: an availability slot may have many a
 | MedicalRecord | `medical_records` | The doctor's notes for one appointment | `clinical_notes`, `diagnosis`, `treatment_plan` |
 | Prescription | `medical_records` | One prescribed medication | `medical_record`, `medication_name`, `dosage` |
 | AISummary | `ai_assistant` | One generated summary and its review. Never changes the clinical notes. | `medical_record`, `status`, `reviewed_by`, `reviewed_at` |
-| Notification | `notifications` | A message for one user | `user`, `appointment`, `notification_type`, `is_read` |
+| Notification | `notifications` | A message for one user | `user`, `appointment`, `notification_type`, `is_read`, `event_key`, `email_status` |
 
 ### Status values
 
@@ -213,6 +216,7 @@ The diagram cannot show one important rule: an availability slot may have many a
 | `Appointment.status` | `BOOKED`, `CONFIRMED`, `CHECKED_IN`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`, `NO_SHOW` |
 | `QueueEntry.status` | `WAITING`, `CALLED`, `IN_CONSULTATION`, `COMPLETED`, `SKIPPED` |
 | `AISummary.status` | `PENDING`, `GENERATED`, `APPROVED`, `REJECTED`, `FAILED` |
+| `Notification.email_status` | `NONE`, `PENDING`, `SENT`, `FAILED`, `SKIPPED` |
 
 ## Relationships and deletion
 
@@ -265,6 +269,9 @@ Foreign keys, one-to-one uniqueness and `NOT NULL` are also enforced by PostgreS
 | QueueEntry | `queue_completed_after_start` | Consultation does not finish before it starts |
 | AISummary | `ai_summary_review_matches_status` | Reviewer and review time are both set exactly when status is `APPROVED` or `REJECTED` |
 | Notification | `notification_read_at_matches_is_read` | `read_at` is set exactly when `is_read` is true |
+| Notification | `notification_unique_event_per_user` | A user has each `event_key` once. Rows without a key are not limited. |
+
+`Notification.event_key` prevents duplicate notifications and reminders. `email_status` and `email_claimed_at` make sure that only one worker sends each email. Rows created before these fields existed have no key and the status `NONE`, so they are never emailed. See [real-time updates and notifications](realtime-notifications.md#preventing-duplicates).
 
 ### Preventing double booking
 
@@ -371,5 +378,6 @@ The migrations run in this order on an empty database:
 | 7 | `medical_records.0001_initial` | 6 |
 | 8 | `ai_assistant.0001_initial` | 5, 7 |
 | 9 | `notifications.0001_initial` | 1, 6 |
+| 10 | `notifications.0002_event_key_and_email_status` | 9 |
 
 Migrations without a dependency between them may run in a different order.

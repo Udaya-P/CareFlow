@@ -24,6 +24,8 @@ from apps.appointments.models import Appointment, QueueEntry
 from apps.appointments.services import check_transition, lock_appointment, lock_slots
 from apps.doctors.models import Doctor
 from apps.medical_records.models import MedicalRecord
+from apps.notifications.facade import notifications
+from apps.realtime.events import EventType
 
 Status = Appointment.Status
 QueueStatus = QueueEntry.Status
@@ -92,13 +94,15 @@ def check_in(user, appointment_id):
             doctor=slot.doctor_id, queue_date=queue_date
         ).aggregate(last=Max("token_number"))["last"]
         _set_appointment_status(appointment, Status.CHECKED_IN)
-        return QueueEntry.objects.create(
+        entry = QueueEntry.objects.create(
             appointment=appointment,
             doctor_id=slot.doctor_id,
             queue_date=queue_date,
             token_number=(last_token or 0) + 1,
             checked_in_at=timezone.now(),
         )
+        notifications.announce(EventType.PATIENT_CHECKED_IN, appointment, entry)
+        return entry
 
 
 def mark_no_show(user, appointment_id):
@@ -118,6 +122,7 @@ def mark_no_show(user, appointment_id):
         if entry and entry.status != QueueStatus.SKIPPED:
             _set_queue_status(entry, QueueStatus.SKIPPED)
         _set_appointment_status(appointment, Status.NO_SHOW)
+        notifications.announce(EventType.PATIENT_NO_SHOW, appointment, entry)
         return appointment
 
 
@@ -126,7 +131,7 @@ def call(user, entry_id):
         entry = _lock_queue_entry(user, entry_id)
         _check_queue_transition(entry, QueueStatus.CALLED)
         _check_doctor_is_free(entry.doctor_id, entry.queue_date)
-        return _set_queue_status(entry, QueueStatus.CALLED)
+        return _move_in_queue(entry, QueueStatus.CALLED, EventType.QUEUE_CALLED)
 
 
 def call_next(user, doctor_id=None):
@@ -156,14 +161,14 @@ def call_next(user, doctor_id=None):
         )
         if entry is None:
             raise Conflict("No patients are waiting.")
-        return _set_queue_status(entry, QueueStatus.CALLED)
+        return _move_in_queue(entry, QueueStatus.CALLED, EventType.QUEUE_CALLED)
 
 
 def skip(user, entry_id):
     with atomic_or_conflict({}):
         entry = _lock_queue_entry(user, entry_id)
         _check_queue_transition(entry, QueueStatus.SKIPPED)
-        return _set_queue_status(entry, QueueStatus.SKIPPED)
+        return _move_in_queue(entry, QueueStatus.SKIPPED, EventType.QUEUE_SKIPPED)
 
 
 def rejoin(user, entry_id):
@@ -171,7 +176,7 @@ def rejoin(user, entry_id):
     with atomic_or_conflict({}):
         entry = _lock_queue_entry(user, entry_id)
         _check_queue_transition(entry, QueueStatus.WAITING)
-        return _set_queue_status(entry, QueueStatus.WAITING)
+        return _move_in_queue(entry, QueueStatus.WAITING, EventType.QUEUE_REJOINED)
 
 
 def start_consultation(user, entry_id):
@@ -187,6 +192,7 @@ def start_consultation(user, entry_id):
             entry, QueueStatus.IN_CONSULTATION, "consultation_started_at"
         )
         _set_appointment_status(appointment, Status.IN_PROGRESS)
+        notifications.announce(EventType.CONSULTATION_STARTED, appointment, entry)
         return entry
 
 
@@ -203,6 +209,7 @@ def complete_consultation(user, entry_id):
         )
         _set_queue_status(entry, QueueStatus.COMPLETED, "consultation_completed_at")
         _set_appointment_status(appointment, Status.COMPLETED)
+        notifications.announce(EventType.CONSULTATION_COMPLETED, appointment, entry)
         return entry
 
 
@@ -267,6 +274,12 @@ def _check_doctor_is_free(doctor_id, queue_date, exclude=None):
         busy = busy.exclude(pk=exclude.pk)
     if busy.exists():
         raise Conflict("The doctor already has a patient called or in consultation.")
+
+
+def _move_in_queue(entry, status, event_type):
+    _set_queue_status(entry, status)
+    notifications.announce(event_type, entry.appointment, entry)
+    return entry
 
 
 def _set_queue_status(entry, status, *changed_fields):

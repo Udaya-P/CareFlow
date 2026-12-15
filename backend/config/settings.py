@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -28,10 +29,15 @@ DEBUG = env.bool("DJANGO_DEBUG", default=False)
 
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 
+# Tests use in-memory transports, so they never touch a running Redis.
+TESTING = sys.argv[1:2] == ["test"]
+
 
 # Application definition
 
 INSTALLED_APPS = [
+    # Must come before staticfiles. It makes runserver serve WebSockets too.
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -40,6 +46,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.contrib.postgres",
     "rest_framework",
+    "channels",
     "corsheaders",
     "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
@@ -50,6 +57,7 @@ INSTALLED_APPS = [
     "apps.medical_records",
     "apps.ai_assistant",
     "apps.notifications",
+    "apps.realtime",
 ]
 
 MIDDLEWARE = [
@@ -82,6 +90,7 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
 
 
 # Database
@@ -172,7 +181,88 @@ SPECTACULAR_SETTINGS = {
     },
 }
 
+# Also the origins allowed to open a WebSocket.
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+
+
+# Real-time events. Redis only passes messages on: PostgreSQL holds the data.
+
+if TESTING:
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+    }
+else:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {
+                "hosts": [
+                    {
+                        "address": env(
+                            "CHANNEL_REDIS_URL", default="redis://localhost:6379/0"
+                        ),
+                        "socket_connect_timeout": 1,
+                        # Must be longer than the 5 seconds that Channels
+                        # waits for a message, or idle connections fail.
+                        "socket_timeout": 15,
+                    }
+                ],
+                "prefix": "careflow",
+            },
+        },
+    }
+
+
+# Background tasks. See config/celery.py.
+
+CELERY_BROKER_URL = (
+    "memory://"
+    if TESTING
+    else env("CELERY_BROKER_URL", default="redis://localhost:6379/1")
+)
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "socket_connect_timeout": 1,
+    # A request must not wait while Redis is down. The scan below finds emails
+    # that could not be queued.
+    "max_retries": 1,
+    "interval_start": 0,
+    "interval_step": 0,
+}
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_TASK_IGNORE_RESULT = True
+# A task is removed from the queue when it finishes, so a crash repeats it.
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_TIMEZONE = "Asia/Kolkata"
+# A scan that waited longer than this is replaced by the next one.
+_SCAN = {"schedule": timedelta(minutes=5), "options": {"expires": 240}}
+CELERY_BEAT_SCHEDULE = {
+    "appointment-reminders": {
+        "task": "apps.notifications.tasks.create_due_reminders",
+        **_SCAN,
+    },
+    "pending-emails": {
+        "task": "apps.notifications.tasks.resend_pending_emails",
+        **_SCAN,
+    },
+}
+
+
+# Email. The default prints to the console and sends nothing.
+
+EMAIL_BACKEND = env(
+    "EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend"
+)
+# A backend that really sends also needs this switch. See apps/notifications/email.py.
+EMAIL_DELIVERY_ENABLED = env.bool("EMAIL_DELIVERY_ENABLED", default=False)
+EMAIL_HOST = env("EMAIL_HOST", default="localhost")
+EMAIL_PORT = env.int("EMAIL_PORT", default=587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
+EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=True)
+EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="CareFlow <no-reply@example.com>")
 
 
 # Internationalization

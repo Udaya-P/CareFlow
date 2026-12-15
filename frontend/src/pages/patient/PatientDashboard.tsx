@@ -11,6 +11,7 @@ import PatientQueueTickets from '../../features/queue/PatientQueueTickets'
 import { useTodaysTokens } from '../../features/queue/useTodaysTokens'
 import RecordList from '../../features/records/RecordList'
 import { useApi } from '../../hooks/useApi'
+import { COMPLETED_VISIT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { fetchRecords } from '../../services/recordService'
 
 const ACTIVE = ['BOOKED', 'CONFIRMED', 'CHECKED_IN', 'IN_PROGRESS']
@@ -20,6 +21,7 @@ export default function PatientDashboard() {
   const upcoming = useUpcoming()
   const tokens = useTodaysTokens()
   const records = useApi('recent-records', (signal) => fetchRecords({ page_size: 3 }, signal))
+  useLiveReload(records.reload, COMPLETED_VISIT_EVENTS, { canPoll: false })
 
   return (
     <>

@@ -12,6 +12,8 @@ export interface AuthContextValue {
   logout: (reason?: 'logout' | 'password-change') => void
   /** Load the session again after a failure to reach the server. */
   retry: () => void
+  /** Load the user again after their role or clinic changed. */
+  reloadUser: () => void
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)
