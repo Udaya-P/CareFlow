@@ -1,5 +1,9 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
+from rest_framework_simplejwt.token_blacklist.admin import (
+    OutstandingTokenAdmin as SimpleJWTOutstandingTokenAdmin,
+)
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 
 from apps.accounts.models import Patient, User
 
@@ -30,3 +34,17 @@ class PatientAdmin(admin.ModelAdmin):
     list_filter = ("created_at",)
     autocomplete_fields = ("user",)
     readonly_fields = ("created_at", "updated_at")
+
+
+admin.site.unregister(OutstandingToken)
+
+
+@admin.register(OutstandingToken)
+class OutstandingTokenAdmin(SimpleJWTOutstandingTokenAdmin):
+    """Simple JWT's read-only admin without the usable token text."""
+
+    exclude = ("token",)
+
+    def get_readonly_fields(self, *args, **kwargs):
+        fields = super().get_readonly_fields(*args, **kwargs)
+        return [name for name in fields if name != "token"]
