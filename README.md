@@ -12,7 +12,7 @@ Clinic chains often run each branch on separate tools. Patients struggle to find
 
 - A Django REST API connected to PostgreSQL, with a custom user model
 - A health check endpoint and Swagger documentation
-- A React landing page that shows the backend connection status
+- A React application connected to the API
 
 **Phase 2: database models**
 
@@ -43,13 +43,22 @@ See the [database schema](docs/database-schema.md) for the ER diagram, constrain
 - [x] Consultations, from start to completion
 - [x] Medical records and prescriptions
 
-These are backend APIs. The web application does not use them yet, and the other features below have no APIs or screens.
+**Phase 6: web application**
+
+- [x] Responsive design system and shared components
+- [x] Login, registration and protected routes for each role
+- [x] Patient portal: booking, queue and medical records
+- [x] Doctor portal: schedule, queue and consultations
+- [x] Receptionist portal: appointments, check-in and queue
+- [x] Admin portal: operations across every clinic
+
+Real-time updates, AI summaries, reminders, analytics and the mobile application are not built yet.
 
 ## Planned features
 
 - Patient, Doctor, Receptionist and Admin roles
 - Appointment booking, cancellation and rescheduling, safe under concurrent requests
-- Real-time patient queues
+- Real-time patient queues (the web application currently refreshes every 20 seconds)
 - Medical records and prescriptions
 - AI-assisted summaries of patient notes
 - Automated appointment reminders
@@ -61,7 +70,7 @@ These are backend APIs. The web application does not use them yet, and the other
 
 | Area | Technology |
 |---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Axios |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide icons |
 | Backend | Python, Django 5.2 LTS, Django REST Framework, Simple JWT |
 | Database | PostgreSQL, accessed through the Django ORM |
 | API documentation | drf-spectacular (OpenAPI and Swagger UI) |
@@ -91,14 +100,21 @@ careflow/
 │   ├── access-control.md
 │   ├── appointment-booking.md
 │   ├── database-schema.md
+│   ├── frontend-architecture.md
 │   └── patient-care.md
 ├── frontend/
 │   ├── public/
 │   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/      # Axios client and API calls
-│   │   └── App.tsx        # Routes
+│   │   ├── components/    # Shared interface components
+│   │   ├── context/       # Signed-in user and messages
+│   │   ├── features/      # Screens shared by several roles
+│   │   ├── hooks/
+│   │   ├── pages/         # Public pages and one folder for each role
+│   │   ├── routes/        # Route table and access rules
+│   │   ├── services/      # Axios client, session and API calls
+│   │   ├── types/
+│   │   └── utils/
+│   ├── tests/
 │   ├── package.json
 │   └── .env.example
 └── README.md
@@ -331,8 +347,6 @@ python manage.py flushexpiredtokens
 - `OutstandingToken` stores refresh tokens as text. Django Admin hides them, but anyone who can read the database can see them.
 - There is no email verification or password reset yet.
 
-Detailed end-to-end testing will follow once the frontend uses these endpoints.
-
 ## Access control
 
 Logging in proves who a user is. Their role, and their link to a record, decide what they can do:
@@ -359,6 +373,21 @@ See [appointment booking](docs/appointment-booking.md) for the endpoints, status
 Receptionists check patients in, which gives each one a token in the doctor's daily queue. Doctors call patients, run the consultation, and write the medical record and prescriptions. Patients see their record once the consultation is completed, without the doctor's internal notes. Receptionists and Admins never see clinical data.
 
 See [patient care](docs/patient-care.md) for the endpoints, queue rules, locking and known limitations.
+
+## Web application
+
+Each role has its own portal. After login, the app opens the right one:
+
+| Role | Portal | Main tasks |
+|---|---|---|
+| Patient | `/patient` | Find a doctor, book, follow the queue, read records |
+| Doctor | `/doctor` | Manage slots, call patients, run consultations |
+| Receptionist | `/receptionist` | Confirm, check in and manage the clinic's queue |
+| Admin | `/admin` | Oversee appointments and queues in every clinic |
+
+The access token is kept in memory and the refresh token in `sessionStorage`. The backend enforces every permission, whatever the app shows.
+
+See [frontend architecture](docs/frontend-architecture.md) for the routes, token handling, components and known limitations.
 
 ## Environment variables
 
@@ -419,6 +448,7 @@ The health check returns 200 when the database is connected and 503 when it is n
 python manage.py test
 
 # In frontend/
+npm test
 npm run lint
 npm run build
 ```

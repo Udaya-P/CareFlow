@@ -1,12 +1,14 @@
-import { BrowserRouter, Route, Routes } from 'react-router'
-import LandingPage from './pages/LandingPage'
+import { RouterProvider } from 'react-router/dom'
+import AuthProvider from './context/AuthProvider'
+import ToastProvider from './context/ToastProvider'
+import { router } from './routes/router'
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-      </Routes>
-    </BrowserRouter>
+    <ToastProvider>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </ToastProvider>
   )
 }
