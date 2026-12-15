@@ -317,12 +317,18 @@ Everything under [Constraints](#constraints). These rules hold for every write, 
 
 Django Admin runs these checks. `save()`, `create()`, `update()` and `bulk_create()` do **not**. Services and serializers must call `full_clean()` or apply the same rule. These checks also do not lock rows, so a service needs a transaction with row locks where simultaneous changes matter.
 
-### By future service code
+### By the booking services
+
+These apply to the API only. Django Admin does not run them. See [appointment booking](appointment-booking.md).
 
 - Reject bookings for past or inactive slots, or for unavailable doctors.
 - Stop one patient booking overlapping appointments with different doctors.
-- Allow only valid status changes, and keep appointment and queue statuses in step.
-- Stop a slot's doctor or times changing once it has appointments.
+- Allow only valid status changes for booking, confirming, cancelling and rescheduling.
+- Stop a slot's times changing once it has appointments. No API changes a slot's doctor.
+
+### By future service code
+
+- Add the check-in, consultation and no-show status changes, and keep appointment and queue statuses in step.
 - Set `queue_date` from the slot's date in Asia/Kolkata, and generate token numbers.
 - Create medical records only for appointments that reached consultation.
 - Decide which doctors may review an AI summary.

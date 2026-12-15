@@ -8,6 +8,9 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/health/", HealthCheckView.as_view(), name="health-check"),
     path("api/auth/", include("apps.accounts.urls")),
+    path("api/", include("apps.clinics.urls")),
+    path("api/", include("apps.doctors.urls")),
+    path("api/", include("apps.appointments.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "api/docs/",
