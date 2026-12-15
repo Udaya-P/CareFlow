@@ -40,11 +40,11 @@ export const navigation: Record<Role, NavItem[]> = {
     { label: 'Queue', to: '/receptionist/queue', icon: ListOrdered },
   ],
   ADMIN: [
-    { label: 'Dashboard', to: '/admin', icon: LayoutDashboard },
-    { label: 'Appointments', to: '/admin/appointments', icon: ClipboardList },
-    { label: 'Queues', to: '/admin/queue', icon: ListOrdered },
-    { label: 'Clinics', to: '/admin/clinics', icon: Building2 },
-    { label: 'Analytics', to: '/admin/analytics', icon: ChartColumn },
+    { label: 'Dashboard', to: '/manage', icon: LayoutDashboard },
+    { label: 'Appointments', to: '/manage/appointments', icon: ClipboardList },
+    { label: 'Queues', to: '/manage/queue', icon: ListOrdered },
+    { label: 'Clinics', to: '/manage/clinics', icon: Building2 },
+    { label: 'Analytics', to: '/manage/analytics', icon: ChartColumn },
   ],
 }
 

@@ -86,7 +86,7 @@ class Command(BaseCommand):
         missing = [name for name, value in required.items() if not value]
         if missing:
             raise CommandError(
-                f"Set these variables in backend/.env first: {', '.join(missing)}."
+                f"Set these variables in your .env file first: {', '.join(missing)}."
             )
         for name, value in required.items():
             if name.endswith("_PASSWORD"):

@@ -1,0 +1,11 @@
+.env
+.env.*
+node_modules
+dist
+.vite
+**/.DS_Store
+*.local
+*.log
+*.tsbuildinfo
+Dockerfile
+.dockerignore

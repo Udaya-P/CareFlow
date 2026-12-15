@@ -1,0 +1,131 @@
+name: careflow
+
+x-backend: &backend
+  build: ./backend
+  image: careflow-backend
+  env_file: .env
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+    JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+    DJANGO_DEBUG: "False"
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+    CORS_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-8080},http://127.0.0.1:${APP_PORT:-8080}
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_NAME: careflow
+    DB_USER: careflow
+    DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    CHANNEL_REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  # React, and the only entry point.
+  nginx:
+    build: ./frontend
+    image: careflow-nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:80"
+    volumes:
+      - static_files:/srv/static:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 1s
+
+  backend:
+    <<: *backend
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health/", timeout=5)
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 2s
+
+  # Prepares the database and static files, then exits. Everything else waits for it.
+  migrate:
+    <<: *backend
+    command: sh -c "python manage.py migrate --noinput && python manage.py collectstatic --noinput"
+    restart: "no"
+    volumes:
+      - static_files:/app/staticfiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Notifications, emails and scheduled scans. Never reads the ai queue.
+  worker:
+    <<: *backend
+    command: celery -A config worker -Q celery --pool=threads --concurrency=4 --loglevel=INFO
+    stop_grace_period: 30s
+
+  # One draft at a time. A draft cut off by a stop is recovered later.
+  ai-worker:
+    <<: *backend
+    command: celery -A config worker -Q ai -n ai@%h --pool=threads --concurrency=1 --prefetch-multiplier=1 --loglevel=INFO
+    stop_grace_period: 30s
+    # Docker Desktop already has this name. Linux needs it.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+  # Run only one.
+  beat:
+    <<: *backend
+    command: celery -A config beat --schedule=/tmp/celerybeat-schedule --loglevel=INFO
+
+  postgres:
+    image: postgres:17.11-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: careflow
+      POSTGRES_USER: careflow
+      # Used only when the volume is first created.
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # Uses TCP, which is off while the image is still preparing the database.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "careflow", "-d", "careflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 30s
+
+  redis:
+    image: redis:8.12-alpine
+    restart: unless-stopped
+    # Keeps queued background jobs after a restart.
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+volumes:
+  postgres_data:
+  redis_data:
+  static_files:

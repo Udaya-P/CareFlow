@@ -211,7 +211,7 @@ Homebrew's Redis accepts connections only from this computer. Tests use in-memor
 
 ## Running it
 
-See the [README](../README.md#running-the-application) for the commands.
+See the [setup guide](setup.md#running-the-application) for the commands.
 
 - Run **one** Beat process. A second one is harmless, because duplicates are prevented, but it wastes work.
 - Any number of workers can run together.
