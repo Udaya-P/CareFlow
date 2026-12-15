@@ -237,7 +237,7 @@ The diagram cannot show one important rule: an availability slot may have many a
 
 "Blocked" is Django's `PROTECT`. The PostgreSQL foreign keys also reject raw SQL deletes that would leave a dangling reference.
 
-`PROTECT` guards a parent that still has children. It does not stop someone deleting a record that has none, such as a prescription. Django Admin therefore disables deletion for appointments, queue entries, medical records, prescriptions and AI summaries. Future services must not delete them either.
+`PROTECT` guards a parent that still has children. It does not stop someone deleting a record that has none, such as a prescription. Django Admin therefore disables deletion for appointments, queue entries, medical records, prescriptions and AI summaries. The API deletes none of them, with one exception: the assigned doctor can remove a prescription before the consultation is completed.
 
 Deactivate clinics, departments, slots and users with `is_active`, and doctors with `is_available`, instead of deleting them.
 
@@ -326,11 +326,17 @@ These apply to the API only. Django Admin does not run them. See [appointment bo
 - Allow only valid status changes for booking, confirming, cancelling and rescheduling.
 - Stop a slot's times changing once it has appointments. No API changes a slot's doctor.
 
+### By the patient care services
+
+These also apply to the API only. See [patient care](patient-care.md).
+
+- Allow only valid check-in, queue, consultation and no-show changes, and keep appointment and queue statuses in step.
+- Set `queue_date` from the slot's date in Asia/Kolkata, and generate token numbers.
+- Allow one called or in-consultation patient for each doctor and date.
+- Change medical records and prescriptions only during the consultation. Prescriptions can be deleted only then.
+
 ### By future service code
 
-- Add the check-in, consultation and no-show status changes, and keep appointment and queue statuses in step.
-- Set `queue_date` from the slot's date in Asia/Kolkata, and generate token numbers.
-- Create medical records only for appointments that reached consultation.
 - Decide which doctors may review an AI summary.
 - Enforce allowed status and role values. `TextChoices` is checked by `full_clean()`, not by PostgreSQL.
 

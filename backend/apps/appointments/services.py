@@ -1,7 +1,7 @@
 """Booking, confirmation, cancellation and rescheduling.
 
 Row locks are always taken in the same order: patient, appointment, doctor,
-slots by ID. Everything checked before a lock is checked again after it.
+slots by ID. Check-in and the queue are in queue_services.py. Everything checked before a lock is checked again after it.
 See docs/appointment-booking.md.
 """
 
@@ -19,10 +19,16 @@ from apps.doctors.services import bookable_slots
 
 Status = Appointment.Status
 
-# Check-in, consultation and no-show changes belong to later workflows.
 ALLOWED_TRANSITIONS = {
-    Status.BOOKED: {Status.CONFIRMED, Status.CANCELLED},
-    Status.CONFIRMED: {Status.CANCELLED},
+    Status.BOOKED: {
+        Status.CONFIRMED,
+        Status.CANCELLED,
+        Status.CHECKED_IN,
+        Status.NO_SHOW,
+    },
+    Status.CONFIRMED: {Status.CANCELLED, Status.CHECKED_IN, Status.NO_SHOW},
+    Status.CHECKED_IN: {Status.IN_PROGRESS, Status.NO_SHOW},
+    Status.IN_PROGRESS: {Status.COMPLETED},
 }
 # A patient cannot hold two of these at overlapping times.
 ACTIVE_STATUSES = (
@@ -41,7 +47,7 @@ def book_appointment(user, slot_id, reason=""):
         patient = _lock_patient(user=user)
         if reload_actor(user).role != User.Role.PATIENT:
             raise PermissionDenied("Only patients can book appointments.")
-        slot = _lock_slots(slot_id).get(slot_id)
+        slot = lock_slots(slot_id).get(slot_id)
         _check_slot_is_bookable(slot)
         return _create_booking(patient, slot, reason)
 
@@ -49,9 +55,9 @@ def book_appointment(user, slot_id, reason=""):
 def confirm_appointment(user, appointment_id):
     """Confirm a booking. Confirming it again changes nothing."""
     with atomic_or_conflict({}):
-        appointment = _lock_appointment(user, appointment_id)
+        appointment = lock_appointment(user, appointment_id)
         if appointment.status != Status.CONFIRMED:
-            _check_transition(appointment, Status.CONFIRMED)
+            _check_change_before_visit(appointment, Status.CONFIRMED)
             appointment.status = Status.CONFIRMED
             appointment.save(update_fields=["status", "updated_at"])
         return appointment
@@ -59,10 +65,10 @@ def confirm_appointment(user, appointment_id):
 
 def cancel_appointment(user, appointment_id, reason=""):
     with atomic_or_conflict({}):
-        appointment = _lock_appointment(user, appointment_id)
+        appointment = lock_appointment(user, appointment_id)
         # Cancelling releases the slot, so bookings and deactivations of this
         # slot wait for the result instead of acting on the old state.
-        _lock_slots(appointment.availability_slot_id)
+        lock_slots(appointment.availability_slot_id)
         _cancel(appointment, reason)
         return appointment
 
@@ -84,11 +90,11 @@ def reschedule_appointment(user, appointment_id, new_slot_id, reason=""):
         if patient_id is None:
             raise Http404
         patient = _lock_patient(pk=patient_id)
-        original = _lock_appointment(user, appointment_id)
-        slots = _lock_slots(original.availability_slot_id, new_slot_id)
+        original = lock_appointment(user, appointment_id)
+        slots = lock_slots(original.availability_slot_id, new_slot_id)
         new_slot = slots.get(new_slot_id)
 
-        _check_transition(original, Status.CANCELLED)
+        _check_change_before_visit(original, Status.CANCELLED)
         if not User.objects.filter(patient_profile=patient, is_active=True).exists():
             raise Conflict("The patient's account is not active.")
         if new_slot_id == original.availability_slot_id:
@@ -117,7 +123,7 @@ def _lock_patient(**lookup):
     return patient
 
 
-def _lock_appointment(user, appointment_id):
+def lock_appointment(user, appointment_id):
     appointments = appointments_for(user).filter(pk=appointment_id)
     if appointments.select_for_update(no_key=True, of=("self",)).first() is None:
         raise Http404
@@ -128,7 +134,7 @@ def _lock_appointment(user, appointment_id):
     return appointment
 
 
-def _lock_slots(*slot_ids):
+def lock_slots(*slot_ids):
     slots = (
         AvailabilitySlot.objects.select_for_update(no_key=True)
         .filter(pk__in=slot_ids)
@@ -161,18 +167,22 @@ def _create_booking(patient, slot, reason):
     )
 
 
-def _check_transition(appointment, new_status):
+def check_transition(appointment, new_status):
     if new_status not in ALLOWED_TRANSITIONS.get(appointment.status, ()):
         raise Conflict(
             f"An appointment that is {appointment.get_status_display().lower()} "
             f"cannot become {Status(new_status).label.lower()}."
         )
+
+
+def _check_change_before_visit(appointment, new_status):
+    check_transition(appointment, new_status)
     if appointment.availability_slot.start_time <= timezone.now():
         raise Conflict("This appointment's start time has passed.")
 
 
 def _cancel(appointment, reason):
-    _check_transition(appointment, Status.CANCELLED)
+    _check_change_before_visit(appointment, Status.CANCELLED)
     appointment.status = Status.CANCELLED
     appointment.cancelled_at = timezone.now()
     appointment.cancellation_reason = reason

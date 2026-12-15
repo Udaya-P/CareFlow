@@ -165,6 +165,11 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-clinic management and AI-assisted patient care platform.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Both models have a field called status, with different values.
+    "ENUM_NAME_OVERRIDES": {
+        "AppointmentStatusEnum": "apps.appointments.models.Appointment.Status",
+        "QueueStatusEnum": "apps.appointments.models.QueueEntry.Status",
+    },
 }
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])

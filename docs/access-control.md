@@ -9,10 +9,10 @@ There are four roles: Patient, Doctor, Receptionist and Admin. The role is store
 | Status | Scope |
 |---|---|
 | **Implemented and tested** | Role permission classes, scoped querysets and the object-level check |
-| **Enforced by APIs** | Browsing, available slots, availability management and appointments. See [appointment booking](appointment-booking.md). |
+| **Enforced by APIs** | Browsing, available slots, availability management and appointments, in [appointment booking](appointment-booking.md). Check-in, queues, medical records and prescriptions, in [patient care](patient-care.md). |
 | **Policy only** | The rest of the permission matrix. It is enforced when each API is built. |
 
-There are no queue, medical record, AI summary, notification or analytics APIs yet.
+There are no AI summary, notification or analytics APIs yet.
 
 ## Two questions for every request
 
@@ -35,12 +35,14 @@ There are no queue, medical record, AI summary, notification or analytics APIs y
 | Cancel and reschedule appointments | Own, subject to rules | No | Their clinic, subject to rules | All, subject to rules |
 | Manage availability | No | Own | No | No |
 | View queues | Own entry | Own queue | Their clinic | All |
+| Check in patients and mark no-shows | No | No | Their clinic | All |
 | Manage queues | No | Own queue, permitted transitions | Their clinic, permitted transitions | All, permitted transitions |
-| Create medical records | No | Assigned appointment | No | No |
-| View medical records | Own, patient-visible fields | Own appointments | No | No |
-| Update medical records | No | Own appointments | No | No |
-| Create prescriptions | No | Own appointments | No | No |
-| View prescriptions | Own | Own appointments | No | No |
+| Start and complete consultations | No | Own queue | No | No |
+| Create medical records | No | Assigned appointment, during the consultation | No | No |
+| View medical records | Own, patient-visible fields, after completion | Own appointments | No | No |
+| Update medical records | No | Own appointments, during the consultation | No | No |
+| Create, change and delete prescriptions | No | Own appointments, during the consultation | No | No |
+| View prescriptions | Own, after completion | Own appointments | No | No |
 | Generate, view and review AI summaries | No | Own appointments | No | No |
 | View notifications | Own | Own | Own | Own |
 | View clinic and system analytics | No | No | No | Yes |
@@ -64,6 +66,8 @@ The reasons can contain health details, so operational staff do not receive them
 permission_classes = [IsDoctor | IsReceptionist]
 ```
 
+A viewset with different rules for each action can use `ActionPermissionsMixin` with `permissions_by_action`. It adds `IsInUserScope` and refuses any action that is not listed.
+
 `IsInUserScope` checks a single object against the same scoped querysets used for lists. It refuses any type that has no scope. List it separately instead of combining it with `|`. It has no effect on list or create operations.
 
 `IsAuthenticated` remains the default for every view.
@@ -74,8 +78,9 @@ permission_classes = [IsDoctor | IsReceptionist]
 |---|---|---|---|---|
 | `appointments_for(user)` | Own | Assigned | Their clinic | All |
 | `queue_entries_for(user)` | Own | Own queue | Their clinic | All |
-| `medical_records_for(user)` | Own | Own appointments | None | None |
-| `prescriptions_for(user)` | Own | Own appointments | None | None |
+| `queue_doctors_for(user)` | None | Self | Their clinic | All |
+| `medical_records_for(user)` | Own, after completion | Own appointments | None | None |
+| `prescriptions_for(user)` | Own, after completion | Own appointments | None | None |
 | `ai_summaries_for(user)` | None | Own appointments | None | None |
 | `notifications_for(user)` | Own | Own | Own | Own |
 | `managed_slots_for(user)` | None | Own | None | None |
@@ -86,7 +91,7 @@ permission_classes = [IsDoctor | IsReceptionist]
 
 ## Building a new API
 
-An example for a future endpoint:
+A simplified example. The real medical record API also takes locks and checks the status, in `apps/medical_records`:
 
 ```python
 class MedicalRecordViewSet(
@@ -120,7 +125,7 @@ Every new endpoint must:
 4. Set the owner from `request.user`. Never accept a role, user or clinic from the request as proof of access.
 5. Make ownership fields read-only on update: patient, doctor, clinic, slot and appointment.
 6. Apply the workflow rules, such as allowed status changes. Being in scope is not enough.
-7. Give patients a separate medical record serializer that lists the fields they may see. `medical_records_for()` limits rows, not fields. The fields will be chosen in the medical records milestone.
+7. Give patients a separate medical record serializer that lists the fields they may see. `medical_records_for()` limits rows, not fields. `PatientMedicalRecordSerializer` is that list, and it must never include clinical notes.
 
 For a write that takes locks, do the scope check inside the service, after locking. The user may have lost access while waiting. `reload_actor()` reads the account again.
 

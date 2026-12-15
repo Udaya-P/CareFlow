@@ -36,6 +36,13 @@ See the [database schema](docs/database-schema.md) for the ER diagram, constrain
 - [x] Appointment booking that is safe under concurrent requests
 - [x] Confirmation, cancellation and rescheduling
 
+**Phase 5: patient care**
+
+- [x] Patient check-in and daily tokens
+- [x] Daily queue for each doctor
+- [x] Consultations, from start to completion
+- [x] Medical records and prescriptions
+
 These are backend APIs. The web application does not use them yet, and the other features below have no APIs or screens.
 
 ## Planned features
@@ -83,7 +90,8 @@ careflow/
 ├── docs/
 │   ├── access-control.md
 │   ├── appointment-booking.md
-│   └── database-schema.md
+│   ├── database-schema.md
+│   └── patient-care.md
 ├── frontend/
 │   ├── public/
 │   ├── src/
@@ -336,7 +344,7 @@ Logging in proves who a user is. Their role, and their link to a record, decide 
 
 The role is read from the database on every request. The application's Admin role is separate from Django superuser access.
 
-The appointment booking APIs use these permission classes and scoped querysets, and later APIs will too. See [access control](docs/access-control.md) for the permission matrix and the rules for new endpoints.
+The booking and patient care APIs use these permission classes and scoped querysets, and later APIs will too. See [access control](docs/access-control.md) for the permission matrix and the rules for new endpoints.
 
 ## Appointment booking
 
@@ -345,6 +353,12 @@ Patients browse clinics and doctors, find free slots and book them. Doctors mana
 PostgreSQL row locks and constraints make sure that a slot is booked only once and that a patient cannot hold two overlapping appointments, even when requests arrive together on different servers.
 
 See [appointment booking](docs/appointment-booking.md) for the endpoints, status rules, locking and known limitations.
+
+## Patient care
+
+Receptionists check patients in, which gives each one a token in the doctor's daily queue. Doctors call patients, run the consultation, and write the medical record and prescriptions. Patients see their record once the consultation is completed, without the doctor's internal notes. Receptionists and Admins never see clinical data.
+
+See [patient care](docs/patient-care.md) for the endpoints, queue rules, locking and known limitations.
 
 ## Environment variables
 

@@ -70,7 +70,7 @@ stateDiagram-v2
     CONFIRMED --> CANCELLED: cancel or reschedule
 ```
 
-`ALLOWED_TRANSITIONS` in [services.py](../backend/apps/appointments/services.py) is the only definition. Any other change returns 409, and so does any change after the start time. `CHECKED_IN`, `IN_PROGRESS`, `COMPLETED` and `NO_SHOW` belong to later workflows.
+`ALLOWED_TRANSITIONS` in [services.py](../backend/apps/appointments/services.py) is the only definition. Any other change returns 409. Confirming, cancelling and rescheduling are also refused after the start time and after check-in. Check-in, consultations and no-shows are covered in [patient care](patient-care.md).
 
 - **Confirming** again returns 200 and changes nothing.
 - **Cancelling** keeps the appointment, records the time and reason, and frees the slot. Cancelling again returns 409.
@@ -111,6 +111,8 @@ sequenceDiagram
 Each write is one transaction. Locks are always taken in this order, skipping any that are not needed:
 
 **patient → appointment → doctor → slots, ordered by ID**
+
+[Patient care](patient-care.md#transactions-and-locks) extends the same order.
 
 Because the order never changes, two operations cannot each hold a lock the other is waiting for.
 

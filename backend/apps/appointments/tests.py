@@ -3,13 +3,14 @@ from datetime import timedelta
 from threading import Barrier
 
 from django.db import IntegrityError, connection, transaction
+from django.db.models import F
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import Patient, User
-from apps.appointments.models import Appointment
+from apps.appointments.models import Appointment, QueueEntry
 from apps.clinics.models import Clinic, Department
 from apps.doctors.models import AvailabilitySlot, Doctor
 
@@ -108,12 +109,10 @@ class BookingTestMixin:
             for n in range(count)
         ]
 
-    def create_slot(self, doctor, minutes=0):
+    def create_slot(self, doctor, minutes=0, length=timedelta(minutes=30)):
         start = self.start + timedelta(minutes=minutes)
         return AvailabilitySlot.objects.create(
-            doctor=self.doctors[doctor],
-            start_time=start,
-            end_time=start + timedelta(minutes=30),
+            doctor=self.doctors[doctor], start_time=start, end_time=start + length
         )
 
     def post(self, user, name, data=None, pk=None):
@@ -121,6 +120,31 @@ class BookingTestMixin:
         client.force_authenticate(user)
         url = reverse(f"appointment-{name}", args=[pk] if pk else None)
         return client.post(url, data or {}, format="json")
+
+    def queue(self, user, action, pk=None, **data):
+        client = APIClient()
+        client.force_authenticate(user)
+        url = reverse(f"queue-{action}", args=[pk] if pk else None)
+        return client.post(url, data, format="json")
+
+    def create_visits(self, doctor, patients):
+        """Booked appointments that are all about to start, so all are today."""
+        self.start = timezone.now()
+        length = timedelta(milliseconds=1)
+        return [
+            Appointment.objects.create(
+                patient=patient,
+                availability_slot=self.create_slot(doctor, n / 60000, length),
+            )
+            for n, patient in enumerate(patients)
+        ]
+
+    def make_late(self, *appointments):
+        """Move appointments past the 15 minutes before a no-show is allowed."""
+        AvailabilitySlot.objects.filter(appointments__in=appointments).update(
+            start_time=F("start_time") - timedelta(hours=1),
+            end_time=F("end_time") - timedelta(hours=1),
+        )
 
     def book(self, patient, slot, **extra):
         return self.post(patient.user, "list", {"slot_id": str(slot.pk), **extra})
@@ -266,6 +290,100 @@ class AppointmentWorkflowTests(BookingTestMixin, TestCase):
         self.check(cancel(first.user, past.pk), 409)
         self.check(self.post(north, "confirm", pk=past.pk), 409)
 
+    def test_check_in_and_queue(self):
+        self.create_records()
+        patients = self.create_patients(4)
+        visits = self.create_visits("north", patients[:3])
+        [south_visit] = self.create_visits("south", patients[3:])
+        admin = User.objects.create_user("admin", role="ADMIN")
+        doctor = self.doctors["north"]
+        north, south = self.receptionists["north"], self.receptionists["south"]
+
+        # Check-in: staff only, today only, with a new token for each doctor.
+        for user, status in (
+            (patients[0].user, 403),
+            (doctor.user, 403),
+            (south, 404),
+            (north, 201),
+            (north, 409),
+        ):
+            with self.subTest(checked_in_by=user.username, expected=status):
+                self.check(self.post(user, "check-in", pk=visits[0].pk), status)
+        self.start = timezone.now() + timedelta(days=1)
+        tomorrow = Appointment.objects.create(
+            patient=patients[0], availability_slot=self.create_slot("north")
+        )
+        self.check(self.post(north, "check-in", pk=tomorrow.pk), 409)
+        tokens = [
+            self.check(self.post(admin, "check-in", pk=visit.pk), 201)["queue_entry"]
+            for visit in (visits[1], visits[2], south_visit)
+        ]
+        self.assertEqual([entry["token_number"] for entry in tokens], [2, 3, 1])
+        self.check(self.post(patients[0].user, "cancel", pk=visits[0].pk), 409)
+        first, second, third = (visit.queue_entry.pk for visit in visits)
+
+        # Viewing: patients see their place, but nobody else.
+        client = APIClient()
+        for user, count in (
+            (patients[2].user, 1),
+            (doctor.user, 3),
+            (north, 3),
+            (south, 1),
+            (admin, 4),
+        ):
+            with self.subTest(viewer=user.username):
+                client.force_authenticate(user)
+                found = self.check(client.get(reverse("queue-list")), 200)["results"]
+                self.assertEqual(len(found), count)
+                is_patient = user == patients[2].user
+                self.assertEqual("patient" in found[0], not is_patient)
+                if is_patient:
+                    self.assertEqual(found[0]["patients_ahead"], 2)
+                    self.check(client.get(reverse("queue-detail", args=[first])), 404)
+
+        # Calling, skipping and rejoining.
+        def act(user, action, pk=None, status=200, **data):
+            return self.check(self.queue(user, action, pk, **data), status)
+
+        for action in ("call", "skip", "rejoin"):
+            act(patients[0].user, action, first, 403)
+            act(south, action, first, 404)
+        act(patients[0].user, "call-next", status=403)
+        act(south, "call-next", status=404, doctor=str(doctor.pk))
+        act(north, "call-next", status=400)
+        self.assertEqual(act(doctor.user, "call-next")["token_number"], 1)
+        act(doctor.user, "call-next", status=409)
+        act(north, "call", second, 409)
+        act(north, "skip", first)
+        self.assertEqual(
+            act(north, "call-next", doctor=str(doctor.pk))["token_number"], 2
+        )
+        self.assertEqual(act(north, "rejoin", first)["token_number"], 1)
+        act(north, "rejoin", first, 409)
+        act(doctor.user, "skip", second)
+        self.assertEqual(act(doctor.user, "call-next")["token_number"], 1)
+        for user in (north, admin, patients[0].user):
+            act(user, "start-consultation", first, 403)
+        act(self.doctors["south"].user, "start-consultation", first, 404)
+        act(doctor.user, "start-consultation", third, 409)
+
+        # A no-show is final and takes the patient out of the queue.
+        self.check(self.post(north, "no-show", pk=visits[2].pk), 409)
+        self.make_late(*visits, south_visit)
+        self.check(self.post(doctor.user, "no-show", pk=visits[2].pk), 403)
+        self.check(self.post(south, "no-show", pk=visits[2].pk), 404)
+        for visit in visits[1:]:
+            self.check(self.post(north, "no-show", pk=visit.pk), 200)
+            self.assertEqual(
+                QueueEntry.objects.get(appointment=visit).status, "SKIPPED"
+            )
+        act(north, "rejoin", third, 409)
+        self.check(self.post(north, "check-in", pk=visits[2].pk), 409)
+        QueueEntry.objects.filter(pk=first).update(
+            queue_date=timezone.localdate() - timedelta(days=1)
+        )
+        act(north, "skip", first, 409)
+
 
 class BookingConcurrencyTests(BookingTestMixin, TransactionTestCase):
     """Uses real threads, each with its own PostgreSQL connection."""
@@ -310,3 +428,49 @@ class BookingConcurrencyTests(BookingTestMixin, TransactionTestCase):
                 self.assertEqual(statuses, [201, 409])
                 booked = Appointment.objects.filter(availability_slot__in=slots)
                 self.assertEqual(booked.count(), 1)
+
+    def test_simultaneous_check_ins_and_queue_actions(self):
+        self.create_records()
+        visits = self.create_visits("north", self.create_patients(6))
+        doctor, north = self.doctors["north"], self.receptionists["north"]
+
+        def check_in(visit):
+            return lambda: self.post(north, "check-in", pk=visit.pk)
+
+        with self.subTest("the same appointment"):
+            statuses = self.run_together([check_in(visits[0])] * 5)
+            self.assertEqual(statuses, [201] + [409] * 4)
+            self.assertEqual(QueueEntry.objects.count(), 1)
+
+        with self.subTest("different appointments"):
+            statuses = self.run_together([check_in(visit) for visit in visits[1:]])
+            self.assertEqual(statuses, [201] * 5)
+            tokens = QueueEntry.objects.values_list("token_number", flat=True)
+            self.assertEqual(sorted(tokens), [1, 2, 3, 4, 5, 6])
+
+        with self.subTest("calling the next patient"):
+            statuses = self.run_together(
+                [
+                    lambda: self.queue(doctor.user, "call-next"),
+                    lambda: self.queue(north, "call-next", doctor=str(doctor.pk)),
+                ]
+                * 3
+            )
+            self.assertEqual(statuses, [200] + [409] * 5)
+            called = QueueEntry.objects.get(status="CALLED")
+            self.assertEqual(called.token_number, 1)
+
+        with self.subTest("a no-show against a consultation start"):
+            self.make_late(*visits)
+            statuses = self.run_together(
+                [
+                    lambda: self.post(north, "no-show", pk=called.appointment_id),
+                    lambda: self.queue(doctor.user, "start-consultation", called.pk),
+                ]
+            )
+            self.assertEqual(statuses, [200, 409])
+            called.refresh_from_db()
+            self.assertIn(
+                (called.appointment.status, called.status),
+                [("NO_SHOW", "SKIPPED"), ("IN_PROGRESS", "IN_CONSULTATION")],
+            )
