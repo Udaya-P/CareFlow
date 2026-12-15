@@ -22,12 +22,12 @@ Clinic chains often run each branch on separate tools. Patients struggle to find
 
 See the [database schema](docs/database-schema.md) for the ER diagram, constraints and design decisions.
 
-**Phase 3: seeding and authentication (in progress)**
+**Phase 3: seeding, authentication and access control**
 
 - [x] Initial clinics, departments, staff and availability slots
 - [x] Optional synthetic patient data
-- [ ] JWT registration, login and token refresh
-- [ ] Role-based access control
+- [x] JWT registration, login and token refresh
+- [x] Role-based access control foundation
 
 The features below do not have APIs or screens yet.
 
@@ -48,11 +48,11 @@ The features below do not have APIs or screens yet.
 | Area | Technology |
 |---|---|
 | Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Axios |
-| Backend | Python, Django 5.2 LTS, Django REST Framework |
+| Backend | Python, Django 5.2 LTS, Django REST Framework, Simple JWT |
 | Database | PostgreSQL, accessed through the Django ORM |
 | API documentation | drf-spectacular (OpenAPI and Swagger UI) |
 
-Planned for later phases: Simple JWT, Redis, Celery, Django Channels, LLM integration, React Native with Expo, Docker, NGINX, GitHub Actions, Kubernetes, Locust, Prometheus and Grafana.
+Planned for later phases: Redis, Celery, Django Channels, LLM integration, React Native with Expo, Docker, NGINX, GitHub Actions, Kubernetes, Locust, Prometheus and Grafana.
 
 ## Repository structure
 
@@ -73,6 +73,7 @@ careflow/
 │   ├── requirements.txt
 │   └── .env.example
 ├── docs/
+│   ├── access-control.md
 │   └── database-schema.md
 ├── frontend/
 │   ├── public/
@@ -130,7 +131,7 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edit `.env` to set `DJANGO_SECRET_KEY` and `DB_PASSWORD`, then apply migrations:
+Edit `.env` to set `DJANGO_SECRET_KEY`, `JWT_SIGNING_KEY` and `DB_PASSWORD`, then apply migrations:
 
 ```bash
 python manage.py migrate
@@ -265,6 +266,69 @@ Your edits to demo records are kept. Because records are never updated, the chec
 
 In Django Admin, search **Users** for `demo.`, and filter **Appointments** by status or clinic, **Queue entries** by date, and **AI summaries** by status.
 
+## Authentication
+
+The API uses JSON Web Tokens (JWT). All four roles log in through the same endpoint. Only patients can register themselves. Django Admin keeps its own session login.
+
+| Method | Endpoint | Send | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/register/` | Account details | Create a patient account |
+| POST | `/api/auth/login/` | Username and password | Get an access and a refresh token |
+| POST | `/api/auth/token/refresh/` | Refresh token | Get a new token pair |
+| POST | `/api/auth/logout/` | Refresh token | Revoke that refresh token |
+| GET | `/api/auth/me/` | Access token | Get the current user and profile |
+| POST | `/api/auth/change-password/` | Access token and passwords | Change the password |
+
+Send the access token in a header: `Authorization: Bearer <access-token>`.
+
+In Swagger, call the login endpoint, copy the `access` value, select **Authorize** and paste it without the word `Bearer`.
+
+### Token lifecycle
+
+| Token | Lifetime | Use |
+|---|---|---|
+| Access | 15 minutes | Sent with every request |
+| Refresh | 7 days | Exchanged for a new pair |
+
+- **Refresh:** each refresh token works once. Store the new one from every response.
+- **Logout:** revokes the refresh token. An access token already issued keeps working until it expires. If you send an access token with the logout request, it must be valid and belong to the same user.
+- **Password change:** every existing access and refresh token stops working at once, including when the password is changed in Django Admin. The user must log in again.
+- **Deactivation:** inactive users cannot log in, and their tokens are rejected.
+
+The user's role is not stored in the token. It is always read from the database.
+
+### Token tables
+
+Simple JWT's migrations add two tables. `OutstandingToken` records each refresh token and its user. `BlacklistedToken` marks the ones that are revoked. Remove expired rows from time to time:
+
+```bash
+python manage.py flushexpiredtokens
+```
+
+### Security limitations
+
+- Refresh token rotation does not detect stolen token families. If a used token is sent again it is rejected, but newer tokens from the same login stay valid.
+- Request limits are counted in each server process's memory and reset on restart. They are not complete protection against password guessing.
+- Email addresses are checked for duplicates without regard to case, but the database does not enforce it. Two registrations at the same moment could share an email address.
+- Registration tells the caller whether a username or email address is taken.
+- `OutstandingToken` stores refresh tokens as text. Django Admin hides them, but anyone who can read the database can see them.
+- There is no email verification or password reset yet.
+
+Detailed end-to-end testing will follow once the frontend uses these endpoints.
+
+## Access control
+
+Logging in proves who a user is. Their role, and their link to a record, decide what they can do:
+
+- **Patients** reach their own records.
+- **Doctors** reach records from their own appointments, not everything in their clinic.
+- **Receptionists** reach appointments and queues in their own clinic, and no clinical records.
+- **Admins** reach appointments and queues in every clinic, and no clinical records.
+
+The role is read from the database on every request. The application's Admin role is separate from Django superuser access.
+
+The permission classes and scoped querysets are ready, and upcoming APIs will use them. See [access control](docs/access-control.md) for the permission matrix and the rules for new endpoints.
+
 ## Environment variables
 
 Real `.env` files are ignored by Git. Commit only `.env.example`.
@@ -274,6 +338,7 @@ Real `.env` files are ignored by Git. Commit only `.env.example`.
 | Variable | Purpose |
 |---|---|
 | `DJANGO_SECRET_KEY` | Signing key. The command to generate one is in `.env.example`. |
+| `JWT_SIGNING_KEY` | Signs JSON Web Tokens. Use a different value from `DJANGO_SECRET_KEY`. Django does not start without it. |
 | `DJANGO_DEBUG` | `True` for local development. Defaults to `False`. |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames Django will serve |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL database and credentials |
