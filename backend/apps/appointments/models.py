@@ -17,6 +17,9 @@ class Appointment(models.Model):
         CANCELLED = "CANCELLED", "Cancelled"
         NO_SHOW = "NO_SHOW", "No show"
 
+    # Must match the appointment_one_booking_per_slot constraint below.
+    SLOT_RELEASING_STATUSES = (Status.CANCELLED, Status.NO_SHOW)
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # The patient and booked_at index below already covers patient.
     patient = models.ForeignKey(

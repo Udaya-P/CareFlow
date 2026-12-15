@@ -35,6 +35,17 @@ def lock_active_user(user_id):
     return user
 
 
+def reload_actor(user):
+    """Re-read the acting user after waiting for a lock.
+
+    The account may have been deactivated or given another role meanwhile.
+    """
+    current = User.objects.filter(pk=user.pk, is_active=True).first()
+    if current is None or current.role != user.role:
+        raise PermissionDenied("Your account has changed. Log in again.")
+    return current
+
+
 def register_patient(*, password, **account_fields):
     try:
         with transaction.atomic():
