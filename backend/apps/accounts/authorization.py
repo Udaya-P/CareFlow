@@ -10,7 +10,7 @@ the permission classes in permissions.py. See docs/access-control.md.
 from apps.accounts.models import User
 from apps.ai_assistant.models import AISummary
 from apps.appointments.models import Appointment, QueueEntry
-from apps.doctors.models import AvailabilitySlot
+from apps.doctors.models import AvailabilitySlot, Doctor
 from apps.medical_records.models import MedicalRecord, Prescription
 from apps.notifications.models import Notification
 
@@ -54,12 +54,31 @@ def queue_entries_for(user):
     return entries.none()
 
 
+def queue_doctors_for(user):
+    """Doctors whose queue the user can manage."""
+    doctors = Doctor.objects.all()
+    role = active_role(user)
+    if role == Role.DOCTOR:
+        return doctors.filter(user=user)
+    if role == Role.RECEPTIONIST and user.clinic_id:
+        return doctors.filter(department__clinic=user.clinic_id)
+    if role == Role.ADMIN:
+        return doctors
+    return doctors.none()
+
+
 def medical_records_for(user):
-    """Limit rows only. Patient-facing serializers must also limit the fields."""
+    """Limit rows only. Patient-facing serializers must also limit the fields.
+
+    Patients reach a record once the consultation is completed, not before.
+    """
     records = MedicalRecord.objects.all()
     role = active_role(user)
     if role == Role.PATIENT:
-        return records.filter(appointment__patient__user=user)
+        return records.filter(
+            appointment__patient__user=user,
+            appointment__status=Appointment.Status.COMPLETED,
+        )
     if role == Role.DOCTOR:
         return records.filter(appointment__availability_slot__doctor__user=user)
     return records.none()

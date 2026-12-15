@@ -12,8 +12,8 @@ from rest_framework.response import Response
 
 from apps.accounts.authorization import appointments_for
 from apps.accounts.permissions import (
+    ActionPermissionsMixin,
     IsAdmin,
-    IsInUserScope,
     IsPatient,
     IsReceptionist,
 )
@@ -27,8 +27,9 @@ from apps.api import (
     filter_by_date,
     read_filters,
 )
-from apps.appointments import services
+from apps.appointments import queue_services, services
 from apps.appointments.models import Appointment
+from apps.appointments.queue_serializers import StaffQueueEntrySerializer
 from apps.appointments.serializers import (
     SERIALIZER_FOR_ROLE,
     AppointmentFilterSerializer,
@@ -58,12 +59,22 @@ RESCHEDULED = inline_serializer(
         "appointment": APPOINTMENT,
     },
 )
+CHECKED_IN = inline_serializer(
+    "CheckInResult",
+    {
+        "appointment": StaffAppointmentSerializer(),
+        "queue_entry": StaffQueueEntrySerializer(),
+    },
+)
 WRITE_ERRORS = {
     400: INVALID_INPUT,
     401: UNAUTHORIZED,
     403: FORBIDDEN,
     404: NOT_FOUND,
     409: CONFLICT,
+}
+ACTION_ERRORS = {
+    code: response for code, response in WRITE_ERRORS.items() if code != 400
 }
 EXAMPLE_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -85,12 +96,11 @@ EXAMPLE_ID = "00000000-0000-0000-0000-000000000000"
     ),
 )
 @extend_schema(tags=["appointments"])
-class AppointmentViewSet(viewsets.GenericViewSet):
+class AppointmentViewSet(ActionPermissionsMixin, viewsets.GenericViewSet):
     queryset = Appointment.objects.none()
     serializer_class = AppointmentSerializer
     pagination_class = StandardPagination
     lookup_value_converter = "uuid"
-    # Role rules. Every action also requires IsInUserScope.
     permissions_by_action = {
         "list": [IsAuthenticated],
         "retrieve": [IsAuthenticated],
@@ -98,11 +108,9 @@ class AppointmentViewSet(viewsets.GenericViewSet):
         "confirm": [IsReceptionist | IsAdmin],
         "cancel": [IsPatient | IsReceptionist | IsAdmin],
         "reschedule": [IsPatient | IsReceptionist | IsAdmin],
+        "check_in": [IsReceptionist | IsAdmin],
+        "no_show": [IsReceptionist | IsAdmin],
     }
-
-    def get_permissions(self):
-        classes = self.permissions_by_action.get(self.action, [IsInUserScope])
-        return [permission() for permission in [*classes, IsInUserScope]]
 
     def get_queryset(self):
         return (
@@ -185,13 +193,7 @@ class AppointmentViewSet(viewsets.GenericViewSet):
         summary="Confirm a booked appointment",
         description="Receptionists and admins. Confirming again changes nothing.",
         request=None,
-        responses={
-            200: StaffAppointmentSerializer,
-            401: UNAUTHORIZED,
-            403: FORBIDDEN,
-            404: NOT_FOUND,
-            409: CONFLICT,
-        },
+        responses={200: StaffAppointmentSerializer, **ACTION_ERRORS},
     )
     @action(detail=True, methods=["post"])
     def confirm(self, request, pk):
@@ -256,4 +258,40 @@ class AppointmentViewSet(viewsets.GenericViewSet):
                 "appointment": self.appointment_data(replacement),
             },
             status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        summary="Check in a patient",
+        description=(
+            "Receptionists and admins, on the day of the visit. Issues the "
+            "doctor's next token for the day and adds the patient to the queue."
+        ),
+        request=None,
+        responses={201: CHECKED_IN, **ACTION_ERRORS},
+    )
+    @action(detail=True, methods=["post"], url_path="check-in")
+    def check_in(self, request, pk):
+        entry = queue_services.check_in(request.user, pk)
+        entry = queue_services.queue_details(request.user).get(pk=entry.pk)
+        return Response(
+            {
+                "appointment": self.appointment_data(entry.appointment),
+                "queue_entry": StaffQueueEntrySerializer(entry).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        summary="Mark a patient as a no-show",
+        description=(
+            "Receptionists and admins, from 15 minutes after the start time. "
+            "It is final, and it also removes a checked-in patient from the queue."
+        ),
+        request=None,
+        responses={200: StaffAppointmentSerializer, **ACTION_ERRORS},
+    )
+    @action(detail=True, methods=["post"], url_path="no-show")
+    def no_show(self, request, pk):
+        return Response(
+            self.appointment_data(queue_services.mark_no_show(request.user, pk))
         )

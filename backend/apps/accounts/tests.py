@@ -242,7 +242,10 @@ class AccessControlTests(TestCase):
             doctor=doctor, start_time=now, end_time=now + timedelta(minutes=30)
         )
         appointment = Appointment.objects.create(
-            patient=Patient.objects.create(user=patient_user), availability_slot=slot
+            patient=Patient.objects.create(user=patient_user),
+            availability_slot=slot,
+            # Patients reach a medical record only after the consultation.
+            status=Appointment.Status.COMPLETED,
         )
         record = MedicalRecord.objects.create(
             appointment=appointment, clinical_notes="Synthetic"
