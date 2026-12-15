@@ -9,10 +9,10 @@ There are four roles: Patient, Doctor, Receptionist and Admin. The role is store
 | Status | Scope |
 |---|---|
 | **Implemented and tested** | Role permission classes, scoped querysets and the object-level check |
-| **Enforced by APIs** | Browsing, available slots, availability management and appointments, in [appointment booking](appointment-booking.md). Check-in, queues, medical records and prescriptions, in [patient care](patient-care.md). |
+| **Enforced by APIs** | Browsing, available slots, availability management and appointments, in [appointment booking](appointment-booking.md). Check-in, queues, medical records and prescriptions, in [patient care](patient-care.md). Notifications and WebSocket events, in [real-time updates and notifications](realtime-notifications.md). |
 | **Policy only** | The rest of the permission matrix. It is enforced when each API is built. |
 
-There are no AI summary, notification or analytics APIs yet.
+There are no AI summary or analytics APIs yet.
 
 ## Two questions for every request
 
@@ -88,6 +88,23 @@ A viewset with different rules for each action can use `ActionPermissionsMixin` 
 - **Clinic:** a receptionist's clinic is `User.clinic`. An appointment's clinic is found through its slot, doctor and department. Patients are not tied to a clinic.
 - **Assignment:** doctors reach records from their own appointments only. Working in the same clinic, or having treated the same patient, gives no extra access.
 - **Safe failure:** anonymous and inactive users, unknown roles, and users without the profile or clinic their role needs get an empty queryset.
+
+## WebSocket events
+
+WebSockets only deliver events. Every change still goes through the REST API and its permission checks.
+
+`groups_for(user)` in [groups.py](../backend/apps/realtime/groups.py) chooses a connection's groups from the database user:
+
+| Role | Receives events about |
+|---|---|
+| Patient | Their own visits, place in the queue and notifications |
+| Doctor | Their own visits, queue and notifications |
+| Receptionist | Visits in their clinic, and their own notifications |
+| Admin | Visits in every clinic, and their own notifications |
+
+- Clients cannot choose a group.
+- Events contain only a type, an ID and a time. Never add names, reasons or clinical data.
+- A connection closes when the user's role, clinic, password or active status changes.
 
 ## Building a new API
 

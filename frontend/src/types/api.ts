@@ -177,3 +177,20 @@ export interface MedicalRecord {
   patient?: NamedRecord
   clinical_notes?: string
 }
+
+export interface Notification {
+  id: string
+  notification_type:
+    | 'APPOINTMENT_BOOKED'
+    | 'APPOINTMENT_CONFIRMED'
+    | 'APPOINTMENT_CANCELLED'
+    | 'APPOINTMENT_REMINDER'
+    | 'QUEUE_UPDATE'
+    | 'GENERAL'
+  title: string
+  message: string
+  appointment_id: string | null
+  is_read: boolean
+  read_at: string | null
+  created_at: string
+}

@@ -7,6 +7,7 @@ import Input from '../../components/forms/Input'
 import Select from '../../components/forms/Select'
 import { useApi } from '../../hooks/useApi'
 import { useFilters } from '../../hooks/useFilters'
+import { APPOINTMENT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { fetchAppointments } from '../../services/appointmentService'
 import AppointmentList from './AppointmentList'
 import AppointmentStatusOptions from './AppointmentStatusOptions'
@@ -35,6 +36,7 @@ export default function FilteredAppointments({
   const appointments = useApi(`filtered:${JSON.stringify(request)}`, (signal) =>
     fetchAppointments(request, signal),
   )
+  useLiveReload(appointments.reload, APPOINTMENT_EVENTS)
   return (
     <>
       <FilterBar>

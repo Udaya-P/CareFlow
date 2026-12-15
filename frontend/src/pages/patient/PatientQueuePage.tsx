@@ -12,7 +12,7 @@ export default function PatientQueuePage() {
     <>
       <PageHeader
         title="My queue"
-        description="Updates every 20 seconds while you are waiting."
+        description="Your place updates automatically while you wait."
         actions={
           <Button
             variant="secondary"

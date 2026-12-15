@@ -10,6 +10,7 @@ import Input from '../../components/forms/Input'
 import { ClinicSelect, DoctorSelect } from '../../features/FilterFields'
 import { useApi } from '../../hooks/useApi'
 import { useFilters } from '../../hooks/useFilters'
+import { VISIT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { countAppointments } from '../../services/appointmentService'
 import { fetchClinics, fetchDepartments, fetchDoctors } from '../../services/clinicService'
 import { countQueue } from '../../services/queueService'
@@ -58,6 +59,9 @@ export default function AdminDashboard() {
       ),
     ),
   )
+  // These take many requests and hear about every clinic, so wait longer.
+  useLiveReload(clinics.reload, VISIT_EVENTS, { delay: 2000 })
+  useLiveReload(activity.reload, VISIT_EVENTS, { delay: 2000 })
   const link = (params: Record<string, string>) =>
     `/admin/appointments?${new URLSearchParams({ date_from: date, date_to: date, ...params })}`
 

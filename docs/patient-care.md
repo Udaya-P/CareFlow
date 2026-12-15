@@ -105,5 +105,5 @@ The locks are PostgreSQL row locks, so they work across any number of servers. T
 - **Completed records cannot be corrected** through the API. A future amendment feature should keep the original.
 - **A check-in cannot be undone.** Mark the patient as a no-show instead.
 - **Django Admin bypasses these services**, including the locks, status rules and clinical restrictions.
-- **The queue does not update itself.** Clients must request it again until real-time updates are added.
+- **Live updates can be missed.** Clients load the queue again after reconnecting. See [real-time updates](realtime-notifications.md).
 - **There is no audit history** of edits made during a consultation or of deleted prescriptions.

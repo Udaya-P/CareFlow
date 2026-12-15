@@ -52,13 +52,19 @@ See the [database schema](docs/database-schema.md) for the ER diagram, constrain
 - [x] Receptionist portal: appointments, check-in and queue
 - [x] Admin portal: operations across every clinic
 
-Real-time updates, AI summaries, reminders, analytics and the mobile application are not built yet.
+**Phase 7: real-time updates and notifications**
+
+- [x] Live appointment and queue updates over WebSockets
+- [x] Saved notifications with an unread count
+- [x] Background emails and appointment reminders
+
+AI summaries, analytics and the mobile application are not built yet.
 
 ## Planned features
 
 - Patient, Doctor, Receptionist and Admin roles
 - Appointment booking, cancellation and rescheduling, safe under concurrent requests
-- Real-time patient queues (the web application currently refreshes every 20 seconds)
+- Real-time patient queues
 - Medical records and prescriptions
 - AI-assisted summaries of patient notes
 - Automated appointment reminders
@@ -72,10 +78,11 @@ Real-time updates, AI summaries, reminders, analytics and the mobile application
 |---|---|
 | Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide icons |
 | Backend | Python, Django 5.2 LTS, Django REST Framework, Simple JWT |
+| Real time and background work | Redis, Django Channels, Daphne, Celery, Celery Beat |
 | Database | PostgreSQL, accessed through the Django ORM |
 | API documentation | drf-spectacular (OpenAPI and Swagger UI) |
 
-Planned for later phases: Redis, Celery, Django Channels, LLM integration, React Native with Expo, Docker, NGINX, GitHub Actions, Kubernetes, Locust, Prometheus and Grafana.
+Planned for later phases: LLM integration, React Native with Expo, Docker, NGINX, GitHub Actions, Kubernetes, Locust, Prometheus and Grafana.
 
 ## Repository structure
 
@@ -91,8 +98,9 @@ careflow/
 │   │   ├── appointments/      # Appointment and QueueEntry
 │   │   ├── medical_records/   # MedicalRecord and Prescription
 │   │   ├── ai_assistant/      # AISummary
-│   │   └── notifications/     # Notification
-│   ├── config/            # Settings, URLs, health check and its tests
+│   │   ├── notifications/     # Notification, emails and reminders
+│   │   └── realtime/          # Events and WebSockets
+│   ├── config/            # Settings, URLs, ASGI, Celery and health check
 │   ├── manage.py
 │   ├── requirements.txt
 │   └── .env.example
@@ -100,8 +108,10 @@ careflow/
 │   ├── access-control.md
 │   ├── appointment-booking.md
 │   ├── database-schema.md
+│   ├── design-patterns.md
 │   ├── frontend-architecture.md
-│   └── patient-care.md
+│   ├── patient-care.md
+│   └── realtime-notifications.md
 ├── frontend/
 │   ├── public/
 │   ├── src/
@@ -125,6 +135,7 @@ careflow/
 - Python 3.12 or newer
 - Node.js 22.22 or newer (an LTS release is recommended)
 - PostgreSQL 17
+- Redis 8
 
 Commands below are for macOS with Homebrew.
 
@@ -154,7 +165,17 @@ CREATE DATABASE careflow OWNER careflow_user;
 
 `CREATEDB` lets Django create its temporary test database. It is for local development only.
 
-### 2. Backend
+### 2. Redis
+
+```bash
+brew install redis
+brew services start redis
+redis-cli ping
+```
+
+The last command prints `PONG`. Homebrew's Redis accepts connections only from this computer.
+
+### 3. Backend
 
 ```bash
 cd backend
@@ -174,7 +195,7 @@ Migrations also install PostgreSQL's bundled `btree_gist` extension. `careflow_u
 
 To use Django Admin, create an account with `python manage.py createsuperuser`, or let [`seed_initial`](#initial-data) create one.
 
-### 3. Frontend
+### 4. Frontend
 
 ```bash
 cd frontend
@@ -389,6 +410,16 @@ The access token is kept in memory and the refresh token in `sessionStorage`. Th
 
 See [frontend architecture](docs/frontend-architecture.md) for the routes, token handling, components and known limitations.
 
+## Real-time updates and notifications
+
+Changes to appointments and queues appear in every open portal within about a second. Patients and doctors also get saved notifications, and patients get emails and reminders 24 hours and 1 hour before a visit.
+
+Every change still goes through the REST API. WebSockets only say that something changed, and contain no patient or clinical details. If Redis is down, bookings still work and the web application refreshes every 20 seconds instead.
+
+**Emails are printed, not sent.** They appear in the Celery worker's terminal unless you configure SMTP and set `EMAIL_DELIVERY_ENABLED=True`.
+
+See [real-time updates and notifications](docs/realtime-notifications.md) for security, reminders and failure handling, and [design patterns](docs/design-patterns.md) for the Observer, Factory, Strategy and Facade patterns behind it.
+
 ## Environment variables
 
 Real `.env` files are ignored by Git. Commit only `.env.example`.
@@ -403,7 +434,9 @@ Real `.env` files are ignored by Git. Commit only `.env.example`.
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames Django will serve |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL database and credentials |
 | `DB_HOST`, `DB_PORT` | Default to `localhost` and `5432` |
-| `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed to call the API |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed to call the API and open WebSockets |
+| `CHANNEL_REDIS_URL`, `CELERY_BROKER_URL` | Redis for events (database 0) and background tasks (database 1) |
+| `EMAIL_*`, `DEFAULT_FROM_EMAIL` | Email delivery. See [email settings](docs/realtime-notifications.md#email-settings). |
 | `SEED_*` | Development accounts and data. See [Initial data](#initial-data) and [Demo data](#demo-data). |
 
 **`frontend/.env`**
@@ -416,19 +449,49 @@ Every `VITE_` variable is included in the browser bundle, so never put a secret 
 
 ## Running the application
 
-Use two terminals.
+PostgreSQL and Redis run in the background. Use four terminals for the rest.
 
 ```bash
-# Terminal 1
+# Once: background services
+brew services start postgresql@17
+brew services start redis
+```
+
+```bash
+# Terminal 1: REST API, Django Admin and WebSockets
 cd backend
 source .venv/bin/activate
+python manage.py migrate
 python manage.py runserver
 ```
 
 ```bash
-# Terminal 2
+# Terminal 2: web application
 cd frontend
 npm run dev
+```
+
+```bash
+# Terminal 3: background tasks and printed emails
+cd backend
+source .venv/bin/activate
+celery -A config worker --pool=threads --concurrency=4 --loglevel=INFO
+```
+
+```bash
+# Terminal 4: reminder schedule. Run only one.
+cd backend
+source .venv/bin/activate
+celery -A config beat --loglevel=INFO
+```
+
+`--pool=threads` avoids crashes on macOS and is meant for local development. The worker does not reload itself, so restart it after changing code.
+
+To stop, press Ctrl+C once in each terminal and wait for the worker to finish its current task. Then, if you want to stop the background services too:
+
+```bash
+brew services stop redis
+brew services stop postgresql@17
 ```
 
 | Page | URL |

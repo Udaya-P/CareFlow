@@ -9,6 +9,7 @@ import Input from '../../components/forms/Input'
 import { useCurrentUser } from '../../context/auth'
 import { useApi } from '../../hooks/useApi'
 import { useFilters } from '../../hooks/useFilters'
+import { COMPLETED_VISIT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { homePaths } from '../../routes/access'
 import { fetchRecords } from '../../services/recordService'
 import RecordList from './RecordList'
@@ -29,6 +30,7 @@ export default function RecordsPage() {
   const records = useApi(`records:${JSON.stringify(request)}`, (signal) =>
     fetchRecords(request, signal),
   )
+  useLiveReload(records.reload, COMPLETED_VISIT_EVENTS, { canPoll: false })
 
   return (
     <>

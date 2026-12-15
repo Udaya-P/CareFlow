@@ -7,7 +7,7 @@ import StatGrid from '../../components/common/StatGrid'
 import TextLink from '../../components/common/TextLink'
 import { useCurrentUser } from '../../context/auth'
 import { useApi } from '../../hooks/useApi'
-import { usePolling } from '../../hooks/usePolling'
+import { VISIT_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
 import { countAppointments } from '../../services/appointmentService'
 import { countQueue, fetchQueue } from '../../services/queueService'
 import { formatDate, formatTime, today } from '../../utils/dates'
@@ -34,7 +34,7 @@ async function loadDashboard(signal: AbortSignal) {
 export default function ReceptionistDashboard() {
   const { profile } = useCurrentUser()
   const dashboard = useApi(`reception-dashboard:${today()}`, loadDashboard)
-  usePolling(dashboard.reload)
+  useLiveReload(dashboard.reload, VISIT_EVENTS, { delay: 1000 })
 
   return (
     <>

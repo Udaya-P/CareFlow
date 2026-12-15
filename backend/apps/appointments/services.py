@@ -16,6 +16,8 @@ from apps.api import Conflict, atomic_or_conflict
 from apps.appointments.models import Appointment
 from apps.doctors.models import AvailabilitySlot
 from apps.doctors.services import bookable_slots
+from apps.notifications.facade import notifications
+from apps.realtime.events import EventType
 
 Status = Appointment.Status
 
@@ -49,7 +51,9 @@ def book_appointment(user, slot_id, reason=""):
             raise PermissionDenied("Only patients can book appointments.")
         slot = lock_slots(slot_id).get(slot_id)
         _check_slot_is_bookable(slot)
-        return _create_booking(patient, slot, reason)
+        appointment = _create_booking(patient, slot, reason)
+        notifications.announce(EventType.APPOINTMENT_BOOKED, appointment)
+        return appointment
 
 
 def confirm_appointment(user, appointment_id):
@@ -60,6 +64,7 @@ def confirm_appointment(user, appointment_id):
             _check_change_before_visit(appointment, Status.CONFIRMED)
             appointment.status = Status.CONFIRMED
             appointment.save(update_fields=["status", "updated_at"])
+            notifications.announce(EventType.APPOINTMENT_CONFIRMED, appointment)
         return appointment
 
 
@@ -70,6 +75,7 @@ def cancel_appointment(user, appointment_id, reason=""):
         # slot wait for the result instead of acting on the old state.
         lock_slots(appointment.availability_slot_id)
         _cancel(appointment, reason)
+        notifications.announce(EventType.APPOINTMENT_CANCELLED, appointment)
         return appointment
 
 
@@ -108,6 +114,8 @@ def reschedule_appointment(user, appointment_id, new_slot_id, reason=""):
         # Cancelling first also removes the original from the overlap check.
         _cancel(original, f"Rescheduled: {reason}" if reason else RESCHEDULED_REASON)
         replacement = _create_booking(patient, new_slot, original.reason_for_visit)
+        # One message about the move, not a cancellation and a booking.
+        notifications.announce(EventType.APPOINTMENT_RESCHEDULED, replacement)
         return original, replacement
 
 

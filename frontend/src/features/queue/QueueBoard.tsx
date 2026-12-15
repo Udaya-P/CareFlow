@@ -16,8 +16,9 @@ import { useCurrentUser } from '../../context/auth'
 import { useToast } from '../../context/toast'
 import { useApi } from '../../hooks/useApi'
 import { useFilters } from '../../hooks/useFilters'
+import { QUEUE_EVENTS, useLiveReload } from '../../hooks/useLiveReload'
+import { useLiveStatus } from '../../hooks/useLiveStatus'
 import { useMutation } from '../../hooks/useMutation'
-import { usePolling } from '../../hooks/usePolling'
 import {
   callNext,
   fetchQueue,
@@ -65,7 +66,8 @@ export default function QueueBoard() {
     fetchQueue(request, signal),
   )
   const isToday = (filters.date || today()) === today()
-  usePolling(queue.reload, isToday)
+  useLiveReload(queue.reload, QUEUE_EVENTS, { canPoll: isToday })
+  const isLive = useLiveStatus() === 'live'
 
   const entries = queue.data?.results ?? []
   const busyDoctors = new Set(entries.filter(isWithDoctor).map(({ doctor }) => doctor.id))
@@ -195,7 +197,9 @@ export default function QueueBoard() {
         title={isAdmin ? 'Queues' : 'Queue'}
         description={
           isToday
-            ? 'Updates every 20 seconds.'
+            ? isLive
+              ? 'Updates automatically.'
+              : 'Updates every 20 seconds.'
             : 'Only unfinished visits can be changed on past dates.'
         }
         actions={
