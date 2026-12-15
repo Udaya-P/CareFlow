@@ -194,3 +194,66 @@ export interface Notification {
   read_at: string | null
   created_at: string
 }
+
+export type SummaryStatus = 'PENDING' | 'GENERATED' | 'APPROVED' | 'REJECTED' | 'FAILED'
+
+export interface AISummary {
+  id: string
+  medical_record_id: string
+  status: SummaryStatus
+  steps: string[]
+  summary_text: string
+  observations: string[]
+  model_name: string
+  failure_code: string
+  failure_reason: string
+  is_agent_output: boolean
+  is_stale: boolean
+  review_blocked: string
+  created_at: string
+  generated_at: string | null
+  reviewed_at: string | null
+}
+
+export interface VisitCounts {
+  total: number
+  completed: number
+  cancelled: number
+  no_show: number
+}
+
+export interface Analytics {
+  date_from: string
+  date_to: string
+  summary: VisitCounts & {
+    rescheduled: number
+    upcoming: number
+    unresolved: number
+    cancellation_rate: number | null
+    no_show_rate: number | null
+    average_waiting_minutes: number | null
+    waiting_visits: number
+    average_consultation_minutes: number | null
+    consultation_visits: number
+    occupied_slots: number
+    offered_slots: number
+    slot_utilization: number | null
+  }
+  documentation: {
+    requested: number
+    generated: number
+    approved: number
+    rejected: number
+    failed: number
+  }
+  daily: (VisitCounts & { date: string })[]
+  statuses: { status: AppointmentStatus; count: number }[]
+}
+
+type NamedVisits = NamedRecord & VisitCounts
+
+export interface AdminAnalytics extends Analytics {
+  clinics: NamedVisits[]
+  departments: (NamedVisits & { clinic: string })[]
+  doctors: (NamedVisits & { department: string; clinic: string })[]
+}

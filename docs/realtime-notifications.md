@@ -113,6 +113,7 @@ Events carry no names, reasons or clinical data. They only tell the client to lo
 | `queue.called`, `.skipped`, `.rejoined` | A queue entry changes |
 | `queue.position_changed` | The number of patients ahead may have changed. Sent only to patients still waiting for that doctor. |
 | `consultation.started`, `consultation.completed` | The doctor starts or finishes |
+| `documentation.requested`, `.progress`, `.completed`, `.failed`, `.approved`, `.rejected` | An AI summary changes. Sent only to the assigned doctor. |
 | `notification.created`, `notification.updated` | The user's own notifications change |
 
 ## Notifications
@@ -154,6 +155,8 @@ Being called has no key, because a patient who is skipped and called again shoul
 | `send_notification_email` | After a commit | Send one email |
 | `create_due_reminders` | Every 5 minutes | Create reminders that are due |
 | `resend_pending_emails` | Every 5 minutes | Queue emails that were lost |
+| `recover_summaries` | Every 5 minutes | Queue or give up AI summaries that were lost |
+| `write_summary` | After a commit, in the `ai` queue | Run the [documentation agent](clinical-documentation-agent.md#background-jobs). It needs its own worker. |
 
 Tasks receive only IDs and read current data from PostgreSQL.
 

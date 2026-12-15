@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "apps.appointments",
     "apps.medical_records",
     "apps.ai_assistant",
+    "apps.analytics",
     "apps.notifications",
     "apps.realtime",
 ]
@@ -148,6 +149,7 @@ REST_FRAMEWORK = {
         "token_refresh": "30/min",
         "logout": "30/min",
         "change_password": "5/min",
+        "generate_summary": "30/hour",
     },
 }
 
@@ -174,10 +176,11 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Multi-clinic management and AI-assisted patient care platform.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    # Both models have a field called status, with different values.
+    # These models have a field called status, with different values.
     "ENUM_NAME_OVERRIDES": {
         "AppointmentStatusEnum": "apps.appointments.models.Appointment.Status",
         "QueueStatusEnum": "apps.appointments.models.QueueEntry.Status",
+        "AISummaryStatusEnum": "apps.ai_assistant.models.AISummary.Status",
     },
 }
 
@@ -245,7 +248,27 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.notifications.tasks.resend_pending_emails",
         **_SCAN,
     },
+    "abandoned-summaries": {
+        "task": "apps.ai_assistant.tasks.recover_summaries",
+        **_SCAN,
+    },
 }
+
+# The notification worker reads only the default queue, so a slow model never
+# delays emails. A separate worker reads this one.
+CELERY_TASK_ROUTES = {"apps.ai_assistant.tasks.write_summary": {"queue": "ai"}}
+
+
+# Clinical Documentation Agent. The model must run on this computer.
+
+AI_ENABLED = env.bool("AI_ENABLED", default=False)
+OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://127.0.0.1:11434")
+OLLAMA_MODEL = env("OLLAMA_MODEL", default="mistral:7b")
+# For one request to the model. A whole run is limited in agent.py.
+OLLAMA_TIMEOUT_SECONDS = env.int("OLLAMA_TIMEOUT_SECONDS", default=180)
+# Characters of clinical text. Longer records are refused, never cut short.
+AI_MAX_INPUT_LENGTH = env.int("AI_MAX_INPUT_LENGTH", default=3000)
+AI_MAX_AGENT_STEPS = env.int("AI_MAX_AGENT_STEPS", default=14)
 
 
 # Email. The default prints to the console and sends nothing.

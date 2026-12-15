@@ -10,6 +10,7 @@ import LinkButton from '../../components/common/LinkButton'
 import PageHeader from '../../components/common/PageHeader'
 import StatusBadge from '../../components/common/StatusBadge'
 import { useToast } from '../../context/toast'
+import DocumentationPanel from '../../features/documentation/DocumentationPanel'
 import PrescriptionEditor from '../../features/records/PrescriptionEditor'
 import RecordDetails from '../../features/records/RecordDetails'
 import RecordForm from '../../features/records/RecordForm'
@@ -36,13 +37,14 @@ export default function ConsultationPage() {
   const visit = useApi(`visit:${id}`, (signal) => loadVisit(id, signal))
   const [isRecordDirty, setIsRecordDirty] = useState(false)
   const [isPrescriptionDirty, setIsPrescriptionDirty] = useState(false)
+  const [isSummaryDirty, setIsSummaryDirty] = useState(false)
   const [isCompleting, setIsCompleting] = useState(false)
   const { run, isPending } = useMutation()
   const showToast = useToast()
   const hasUnsavedChanges = isRecordDirty || isPrescriptionDirty
   // Loading could replace what the doctor is typing, so wait until it is saved.
   useLiveReload(visit.reload, VISIT_EVENTS, { isPaused: hasUnsavedChanges || isPending })
-  const blocker = useUnsavedChanges(hasUnsavedChanges)
+  const blocker = useUnsavedChanges(hasUnsavedChanges || isSummaryDirty)
 
   const changeStatus = async (action: 'start-consultation' | 'complete-consultation') => {
     const result = await run(() => runQueueAction(id, action))
@@ -124,6 +126,16 @@ export default function ConsultationPage() {
               </>
             )}
             {entry.status === 'COMPLETED' && record && <RecordDetails record={record} />}
+            {record && (
+              <DocumentationPanel
+                // Its state survives completing the consultation.
+                key={record.id}
+                recordId={record.id}
+                recordVersion={visit.data}
+                isRecordDirty={hasUnsavedChanges}
+                onDirtyChange={setIsSummaryDirty}
+              />
+            )}
             {isCompleting && (
               <ConfirmDialog
                 title="Complete this consultation?"

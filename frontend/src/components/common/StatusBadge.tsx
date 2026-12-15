@@ -1,6 +1,13 @@
-import type { AppointmentStatus, QueueStatus } from '../../types/api'
+import type { AppointmentStatus, QueueStatus, SummaryStatus } from '../../types/api'
 
-type Status = AppointmentStatus | QueueStatus | 'AVAILABLE' | 'UNAVAILABLE' | 'INACTIVE' | 'FREE'
+type Status =
+  | AppointmentStatus
+  | QueueStatus
+  | SummaryStatus
+  | 'AVAILABLE'
+  | 'UNAVAILABLE'
+  | 'INACTIVE'
+  | 'FREE'
 
 const tones = {
   neutral: 'bg-slate-100 text-slate-700',
@@ -25,6 +32,11 @@ const display: Record<Status, { label: string; tone: keyof typeof tones }> = {
   AVAILABLE: { label: 'Accepting bookings', tone: 'active' },
   UNAVAILABLE: { label: 'Not accepting bookings', tone: 'neutral' },
   INACTIVE: { label: 'Inactive', tone: 'neutral' },
+  PENDING: { label: 'Generating', tone: 'info' },
+  GENERATED: { label: 'Awaiting your review', tone: 'attention' },
+  APPROVED: { label: 'Approved by you', tone: 'active' },
+  REJECTED: { label: 'Rejected', tone: 'ended' },
+  FAILED: { label: 'Not generated', tone: 'ended' },
   FREE: { label: 'Free', tone: 'active' },
 }
 

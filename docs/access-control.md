@@ -9,10 +9,7 @@ There are four roles: Patient, Doctor, Receptionist and Admin. The role is store
 | Status | Scope |
 |---|---|
 | **Implemented and tested** | Role permission classes, scoped querysets and the object-level check |
-| **Enforced by APIs** | Browsing, available slots, availability management and appointments, in [appointment booking](appointment-booking.md). Check-in, queues, medical records and prescriptions, in [patient care](patient-care.md). Notifications and WebSocket events, in [real-time updates and notifications](realtime-notifications.md). |
-| **Policy only** | The rest of the permission matrix. It is enforced when each API is built. |
-
-There are no AI summary or analytics APIs yet.
+| **Enforced by APIs** | Browsing, available slots, availability management and appointments, in [appointment booking](appointment-booking.md). Check-in, queues, medical records and prescriptions, in [patient care](patient-care.md). Notifications and WebSocket events, in [real-time updates and notifications](realtime-notifications.md). AI summaries, in [Clinical Documentation Agent](clinical-documentation-agent.md). Statistics, in [analytics](analytics.md). |
 
 ## Two questions for every request
 
@@ -45,7 +42,7 @@ There are no AI summary or analytics APIs yet.
 | View prescriptions | Own, after completion | Own appointments | No | No |
 | Generate, view and review AI summaries | No | Own appointments | No | No |
 | View notifications | Own | Own | Own | Own |
-| View clinic and system analytics | No | No | No | Yes |
+| View statistics | No | Own visits | No | All clinics, totals only |
 
 ### Appointment fields
 
@@ -98,7 +95,7 @@ WebSockets only deliver events. Every change still goes through the REST API and
 | Role | Receives events about |
 |---|---|
 | Patient | Their own visits, place in the queue and notifications |
-| Doctor | Their own visits, queue and notifications |
+| Doctor | Their own visits, queue, AI summaries and notifications |
 | Receptionist | Visits in their clinic, and their own notifications |
 | Admin | Visits in every clinic, and their own notifications |
 
@@ -145,6 +142,8 @@ Every new endpoint must:
 7. Give patients a separate medical record serializer that lists the fields they may see. `medical_records_for()` limits rows, not fields. `PatientMedicalRecordSerializer` is that list, and it must never include clinical notes.
 
 For a write that takes locks, do the scope check inside the service, after locking. The user may have lost access while waiting. `reload_actor()` reads the account again.
+
+Background tasks must do the same. The documentation agent checks the doctor's access when a job starts and again before saving, because the account may have changed while the job waited.
 
 When adding a scoped model, add its function to `SCOPES` so that `IsInUserScope` can use it.
 

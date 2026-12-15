@@ -78,6 +78,10 @@ export const router = createBrowserRouter([
           },
           { path: 'records', ...records },
           { path: 'records/:id', ...recordDetail },
+          {
+            path: 'analytics',
+            ...page(() => import('../pages/doctor/DoctorAnalyticsPage')),
+          },
           { path: 'notifications', ...notifications },
           { path: 'account', ...account },
           { path: '*', Component: NotFoundPage },
@@ -106,6 +110,7 @@ export const router = createBrowserRouter([
           { path: 'appointments', ...staffAppointments },
           { path: 'queue', ...queueBoard },
           { path: 'clinics', ...page(() => import('../pages/admin/ClinicDirectoryPage')) },
+          { path: 'analytics', ...page(() => import('../pages/admin/AdminAnalyticsPage')) },
           { path: 'notifications', ...notifications },
           { path: 'account', ...account },
           { path: '*', Component: NotFoundPage },

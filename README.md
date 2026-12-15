@@ -58,7 +58,13 @@ See the [database schema](docs/database-schema.md) for the ER diagram, constrain
 - [x] Saved notifications with an unread count
 - [x] Background emails and appointment reminders
 
-AI summaries, analytics and the mobile application are not built yet.
+**Phase 8: documentation agent and analytics**
+
+- [x] Clinical Documentation Agent with a local Ollama model and LangGraph
+- [x] Doctor review, editing and approval of every draft
+- [x] Analytics for doctors and admins
+
+The mobile application is not built yet.
 
 ## Planned features
 
@@ -76,13 +82,14 @@ AI summaries, analytics and the mobile application are not built yet.
 
 | Area | Technology |
 |---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Axios, Lucide icons |
+| Frontend | React, TypeScript, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide icons |
 | Backend | Python, Django 5.2 LTS, Django REST Framework, Simple JWT |
 | Real time and background work | Redis, Django Channels, Daphne, Celery, Celery Beat |
+| Local AI | Ollama with Mistral 7B, LangGraph, Pydantic |
 | Database | PostgreSQL, accessed through the Django ORM |
 | API documentation | drf-spectacular (OpenAPI and Swagger UI) |
 
-Planned for later phases: LLM integration, React Native with Expo, Docker, NGINX, GitHub Actions, Kubernetes, Locust, Prometheus and Grafana.
+Planned for later phases: React Native with Expo, Docker, NGINX, GitHub Actions, Kubernetes, Locust, Prometheus and Grafana.
 
 ## Repository structure
 
@@ -97,7 +104,8 @@ careflow/
 │   │   ├── doctors/           # Doctor and AvailabilitySlot
 │   │   ├── appointments/      # Appointment and QueueEntry
 │   │   ├── medical_records/   # MedicalRecord and Prescription
-│   │   ├── ai_assistant/      # AISummary
+│   │   ├── ai_assistant/      # AISummary and the documentation agent
+│   │   ├── analytics/         # Statistics for doctors and admins
 │   │   ├── notifications/     # Notification, emails and reminders
 │   │   └── realtime/          # Events and WebSockets
 │   ├── config/            # Settings, URLs, ASGI, Celery and health check
@@ -106,7 +114,9 @@ careflow/
 │   └── .env.example
 ├── docs/
 │   ├── access-control.md
+│   ├── analytics.md
 │   ├── appointment-booking.md
+│   ├── clinical-documentation-agent.md
 │   ├── database-schema.md
 │   ├── design-patterns.md
 │   ├── frontend-architecture.md
@@ -136,6 +146,7 @@ careflow/
 - Node.js 22.22 or newer (an LTS release is recommended)
 - PostgreSQL 17
 - Redis 8
+- [Ollama](https://ollama.com), only for the documentation agent
 
 Commands below are for macOS with Homebrew.
 
@@ -202,6 +213,16 @@ cd frontend
 npm ci
 cp .env.example .env
 ```
+
+### 5. Ollama (optional)
+
+The documentation agent needs Ollama and about 6 GB of free memory. Install it from [ollama.com](https://ollama.com/download), open it, and download the model if `ollama list` does not show it:
+
+```bash
+ollama pull mistral:7b
+```
+
+Set `AI_ENABLED=True` in `backend/.env`. Everything else works without Ollama.
 
 ## Initial data
 
@@ -420,6 +441,18 @@ Every change still goes through the REST API. WebSockets only say that something
 
 See [real-time updates and notifications](docs/realtime-notifications.md) for security, reminders and failure handling, and [design patterns](docs/design-patterns.md) for the Observer, Factory, Strategy and Facade patterns behind it.
 
+## Clinical Documentation Agent
+
+A doctor can ask for a draft summary of their own medical record. An agent built with LangGraph checks the documentation, has a local Mistral model write the draft, and validates every statement against the record. The doctor then edits, approves or rejects it.
+
+Drafts are visible only to that doctor. The record is never changed, and consultations do not depend on the agent. Clinical text stays on your computer. The model can make mistakes, and the checks do not prove medical correctness, so use it with fictional data only.
+
+See [Clinical Documentation Agent](docs/clinical-documentation-agent.md) for the graph, safeguards and limitations.
+
+## Analytics
+
+Admins see visits, cancellations, waiting times and slot use for every clinic, with filters. Doctors see the same for their own visits. The numbers come directly from PostgreSQL. See [analytics](docs/analytics.md) for every definition.
+
 ## Environment variables
 
 Real `.env` files are ignored by Git. Commit only `.env.example`.
@@ -437,6 +470,7 @@ Real `.env` files are ignored by Git. Commit only `.env.example`.
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed to call the API and open WebSockets |
 | `CHANNEL_REDIS_URL`, `CELERY_BROKER_URL` | Redis for events (database 0) and background tasks (database 1) |
 | `EMAIL_*`, `DEFAULT_FROM_EMAIL` | Email delivery. See [email settings](docs/realtime-notifications.md#email-settings). |
+| `AI_*`, `OLLAMA_*` | Documentation agent. See [its settings](docs/clinical-documentation-agent.md#ollama-and-the-model). |
 | `SEED_*` | Development accounts and data. See [Initial data](#initial-data) and [Demo data](#demo-data). |
 
 **`frontend/.env`**
@@ -449,7 +483,7 @@ Every `VITE_` variable is included in the browser bundle, so never put a secret 
 
 ## Running the application
 
-PostgreSQL and Redis run in the background. Use four terminals for the rest.
+PostgreSQL and Redis run in the background. Use four terminals for the rest, and a fifth for the documentation agent.
 
 ```bash
 # Once: background services
@@ -485,9 +519,16 @@ source .venv/bin/activate
 celery -A config beat --loglevel=INFO
 ```
 
-`--pool=threads` avoids crashes on macOS and is meant for local development. The worker does not reload itself, so restart it after changing code.
+```bash
+# Terminal 5: documentation agent. Ollama must be running.
+cd backend
+source .venv/bin/activate
+celery -A config worker -Q ai -n ai@%h --pool=threads --concurrency=1 --prefetch-multiplier=1 --loglevel=INFO
+```
 
-To stop, press Ctrl+C once in each terminal and wait for the worker to finish its current task. Then, if you want to stop the background services too:
+`--pool=threads` avoids crashes on macOS and is meant for local development. Workers do not reload themselves, so restart them after changing code.
+
+To stop, press Ctrl+C once in each terminal and wait for the workers to finish their current task. The AI worker can take a few minutes. Then, if you want to stop the background services too:
 
 ```bash
 brew services stop redis
