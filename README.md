@@ -25,7 +25,7 @@ See the [database schema](docs/database-schema.md) for the ER diagram, constrain
 **Phase 3: seeding and authentication (in progress)**
 
 - [x] Initial clinics, departments, staff and availability slots
-- [ ] Optional synthetic patient data
+- [x] Optional synthetic patient data
 - [ ] JWT registration, login and token refresh
 - [ ] Role-based access control
 
@@ -202,6 +202,69 @@ Deactivate a seeded department instead of renaming it. Departments are matched b
 
 Sign in at http://localhost:8000/admin/ as the administrator. Filter **Users** by role, **Doctors** by clinic, and **Availability slots** by clinic or start time.
 
+## Demo data
+
+`seed_demo` adds fictional patients and clinical records, so the application looks like a clinic chain that has been running for two months. It is optional.
+
+| Command | Creates | When run again |
+|---|---|---|
+| `seed_initial` | Clinics, departments, staff and upcoming availability | Adds missing records and new dates |
+| `seed_demo` | Patients, appointments, queues, medical records, AI summaries and notifications | Creates nothing |
+
+### 1. Enable it
+
+Run `seed_initial --days 14` first. Then set these in `backend/.env`:
+
+| Variable | Purpose |
+|---|---|
+| `SEED_DEMO_ENABLED` | Must be `True` |
+| `SEED_PATIENT_PASSWORD` | Shared by every demo patient. Choose a strong value that differs from the staff and admin passwords. |
+
+> **Development only.** The command refuses to run unless `DJANGO_DEBUG=True`. Never use these accounts in production.
+
+### 2. Run the command
+
+```bash
+python manage.py seed_demo
+```
+
+| Record | Count |
+|---|---|
+| Patient accounts and profiles | 50 |
+| Appointments | 150: 60 completed, 30 booked, 25 confirmed, 15 cancelled, 10 no-show, 6 checked in and 4 in progress |
+| Queue entries | 74 |
+| Medical records | 50 |
+| Prescriptions | 80 |
+| AI summaries | 30 |
+| Notifications | 200 |
+
+It also creates the past availability slots that those visits need.
+
+The checked-in and in-progress visits use the current slot, so they are created only during clinic hours: Monday to Saturday, 09:00–12:00 and 14:00–17:00 in Asia/Kolkata. At other times those 10 visits are created as completed instead, and the output says so.
+
+A skipped queue entry belongs to a no-show appointment: the patient checked in but left before being seen.
+
+### Recognising demo records
+
+- Patient usernames start with `demo.`, such as `demo.asha.verma`.
+- Visit reasons, clinical text and notification messages start with `[Synthetic demo]`.
+- Medications are placeholders such as "Demo Medication A". They are not medical advice.
+- AI summaries use the model name `synthetic-demo`. No AI service is called.
+- Every demo record has a fixed ID generated from its type and number.
+
+### Running it again
+
+The demo dataset is created once. Later runs check for every expected record:
+
+- **Complete:** the command reports the counts and creates nothing, even on a later date.
+- **Incomplete:** it lists the missing records and stops with an error. It does not repair, change or delete anything.
+
+Your edits to demo records are kept. Because records are never updated, the checked-in and in-progress visits stay that way after the day you create them.
+
+### Check the data
+
+In Django Admin, search **Users** for `demo.`, and filter **Appointments** by status or clinic, **Queue entries** by date, and **AI summaries** by status.
+
 ## Environment variables
 
 Real `.env` files are ignored by Git. Commit only `.env.example`.
@@ -216,7 +279,7 @@ Real `.env` files are ignored by Git. Commit only `.env.example`.
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL database and credentials |
 | `DB_HOST`, `DB_PORT` | Default to `localhost` and `5432` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed to call the API |
-| `SEED_*` | Development accounts. See [Initial data](#initial-data). |
+| `SEED_*` | Development accounts and data. See [Initial data](#initial-data) and [Demo data](#demo-data). |
 
 **`frontend/.env`**
 

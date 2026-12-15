@@ -1,32 +1,27 @@
 import os
 from collections import Counter, defaultdict
-from datetime import datetime, time, timedelta
+from datetime import timedelta
 
-from django.conf import settings
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
-from django.db import IntegrityError, transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.clinics import seed_data
 from apps.clinics.models import Clinic, Department
+from apps.clinics.seeding import (
+    active_seeded_doctors,
+    check_password_strength,
+    create_user,
+    receptionist_username,
+    registration_number,
+    require_debug,
+    save_all_or_nothing,
+    seeded_registration_numbers,
+    slot_times_on,
+)
 from apps.doctors.models import AvailabilitySlot, Doctor
 
 MAX_DAYS = 30
-SUNDAY = 6
-SESSIONS = [(time(9), time(12)), (time(14), time(17))]
-SLOT_LENGTH = timedelta(minutes=30)
-
-
-def registration_number(clinic_code, department_code, position):
-    return f"CF-DOC-{clinic_code}-{department_code}-{position:02d}"
-
-
-def receptionist_username(clinic):
-    return f"reception.{clinic['area'].lower()}"
 
 
 class Command(BaseCommand):
@@ -44,37 +39,21 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        if not settings.DEBUG:
-            raise CommandError(
-                "seed_initial is for development only. It needs DJANGO_DEBUG=True."
-            )
+        require_debug("seed_initial")
         days = options["days"]
         if not 1 <= days <= MAX_DAYS:
             raise CommandError(f"--days must be between 1 and {MAX_DAYS}.")
 
         self.counts = defaultdict(Counter)
         self.inactive_doctors = 0
-        try:
-            with transaction.atomic():
-                self.load_credentials()
-                clinics = self.seed_clinics()
-                departments = self.seed_departments(clinics)
-                self.seed_doctors(departments)
-                self.seed_receptionists(clinics)
-                self.seed_administrator()
-                self.seed_availability(days)
-        except ValidationError as error:
-            raise CommandError(
-                f"Nothing was saved. {' '.join(error.messages)}"
-            ) from error
-        except IntegrityError as error:
-            # PostgreSQL's message can contain the whole row, including the
-            # password hash, so report only the constraint.
-            diagnostics = getattr(error.__cause__, "diag", None)
-            constraint = getattr(diagnostics, "constraint_name", None) or "unknown"
-            raise CommandError(
-                f"Nothing was saved. A record violated the constraint {constraint}."
-            ) from None
+        with save_all_or_nothing():
+            self.load_credentials()
+            clinics = self.seed_clinics()
+            departments = self.seed_departments(clinics)
+            self.seed_doctors(departments)
+            self.seed_receptionists(clinics)
+            self.seed_administrator()
+            self.seed_availability(days)
 
         self.print_summary()
 
@@ -88,11 +67,7 @@ class Command(BaseCommand):
         self.needs_admin = not User.objects.filter(
             role=User.Role.ADMIN, is_active=True
         ).exists()
-        registrations = [
-            registration_number(*codes, position)
-            for codes, doctors in seed_data.DOCTORS.items()
-            for position in range(1, len(doctors) + 1)
-        ]
+        registrations = seeded_registration_numbers()
         receptionists = [receptionist_username(clinic) for clinic in seed_data.CLINICS]
         needs_staff = Doctor.objects.filter(
             registration_number__in=registrations
@@ -115,12 +90,7 @@ class Command(BaseCommand):
             )
         for name, value in required.items():
             if name.endswith("_PASSWORD"):
-                try:
-                    validate_password(value)
-                except ValidationError as error:
-                    raise CommandError(
-                        f"{name} is too weak. {' '.join(error.messages)}"
-                    ) from None
+                check_password_strength(name, value)
         if (
             required
             and self.admin_password
@@ -129,20 +99,6 @@ class Command(BaseCommand):
             raise CommandError(
                 "SEED_ADMIN_PASSWORD and SEED_STAFF_PASSWORD must be different."
             )
-
-    def create_user(self, username, email, password, **fields):
-        if User.objects.filter(
-            Q(username__iexact=username) | Q(email__iexact=email)
-        ).exists():
-            raise CommandError(
-                f"Nothing was saved. The username {username} or its email address "
-                "already belongs to another account."
-            )
-        user = User(username=username, email=email, **fields)
-        user.set_password(password)
-        user.full_clean()
-        user.save()
-        return user
 
     def seed_clinics(self):
         clinics = {}
@@ -187,7 +143,6 @@ class Command(BaseCommand):
         return departments
 
     def seed_doctors(self, departments):
-        self.doctors = []
         department_data = {data["code"]: data for data in seed_data.DEPARTMENTS}
         for (clinic_code, department_code), people in seed_data.DOCTORS.items():
             data = department_data[department_code]
@@ -200,7 +155,7 @@ class Command(BaseCommand):
                     self.counts["Doctors"]["existing"] += 1
                 else:
                     username = f"dr.{first_name}.{last_name}".lower()
-                    user = self.create_user(
+                    user = create_user(
                         username,
                         f"{username}@{seed_data.EMAIL_DOMAIN}",
                         self.staff_password,
@@ -220,7 +175,6 @@ class Command(BaseCommand):
                     doctor.full_clean()
                     doctor.save()
                     self.counts["Doctors"]["created"] += 1
-                self.doctors.append(doctor)
 
     def seed_receptionists(self, clinics):
         for data in seed_data.CLINICS:
@@ -234,7 +188,7 @@ class Command(BaseCommand):
                 self.counts["Receptionists"]["existing"] += 1
                 continue
             first_name, last_name = seed_data.RECEPTIONISTS[data["code"]]
-            self.create_user(
+            create_user(
                 username,
                 f"{username}@{seed_data.EMAIL_DOMAIN}",
                 self.staff_password,
@@ -253,7 +207,7 @@ class Command(BaseCommand):
             return
         # Managing every record in Django Admin needs both flags. They are
         # separate from the application's ADMIN role.
-        self.create_user(
+        create_user(
             self.admin_username,
             self.admin_email,
             self.admin_password,
@@ -269,14 +223,8 @@ class Command(BaseCommand):
         if not slot_times:
             return
 
-        active_doctors = Doctor.objects.filter(
-            pk__in=[doctor.pk for doctor in self.doctors],
-            is_available=True,
-            user__is_active=True,
-            department__is_active=True,
-            department__clinic__is_active=True,
-        )
-        self.inactive_doctors = len(self.doctors) - len(active_doctors)
+        active_doctors = active_seeded_doctors()
+        self.inactive_doctors = len(seeded_registration_numbers()) - len(active_doctors)
 
         existing = defaultdict(list)
         for slot in AvailabilitySlot.objects.filter(
@@ -305,22 +253,13 @@ class Command(BaseCommand):
 
     def get_slot_times(self, days):
         now = timezone.now()
-        clinic_timezone = timezone.get_default_timezone()
-        today = timezone.localdate(now, clinic_timezone)
-
-        slot_times = []
-        for offset in range(days):
-            date = today + timedelta(days=offset)
-            if date.weekday() == SUNDAY:
-                continue
-            for opens, closes in SESSIONS:
-                start = datetime.combine(date, opens, tzinfo=clinic_timezone)
-                session_end = datetime.combine(date, closes, tzinfo=clinic_timezone)
-                while start < session_end:
-                    if start > now:
-                        slot_times.append((start, start + SLOT_LENGTH))
-                    start += SLOT_LENGTH
-        return slot_times
+        today = timezone.localdate(now, timezone.get_default_timezone())
+        return [
+            (start, end)
+            for offset in range(days)
+            for start, end in slot_times_on(today + timedelta(days=offset))
+            if start > now
+        ]
 
     def print_summary(self):
         self.stdout.write("CareFlow initial database seeding\n\n")
