@@ -1,8 +1,9 @@
-"""The one entry point that booking and queue services use.
+"""The one entry point that services use to tell people about changes.
 
 See docs/design-patterns.md.
 """
 
+from apps.ai_assistant.models import AISummary
 from apps.appointments.models import Appointment, QueueEntry
 from apps.notifications import content
 from apps.notifications.models import Notification
@@ -71,6 +72,14 @@ class NotificationFacade:
             )
         )
 
+    def documentation_changed(self, event_type, summary):
+        """Update the assigned doctor's pages. Nobody else is told."""
+        appointment = summary.medical_record.appointment
+        doctor = appointment.availability_slot.doctor
+        publisher.publish(
+            self._event(event_type, summary, user_group(doctor.user_id))
+        )
+
     def _load(self, appointment):
         return content.with_details(Appointment.objects).get(pk=appointment.pk)
 
@@ -112,6 +121,7 @@ class NotificationFacade:
         resource = {
             Appointment: "appointment",
             QueueEntry: "queue_entry",
+            AISummary: "ai_summary",
         }.get(type(record), "notification")
         return Event(event_type, resource, record and record.pk, groups)
 

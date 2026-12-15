@@ -83,7 +83,7 @@ After completion, the record and prescriptions cannot be created, changed or del
 
 Each action is one transaction. A failure undoes all of it. The lock order from booking is extended:
 
-**patient → appointment → doctor → slots → queue entry → medical record → prescription**
+**patient → appointment → doctor → slots → queue entry → medical record → prescription → AI summary**
 
 | Operation | Locks |
 |---|---|

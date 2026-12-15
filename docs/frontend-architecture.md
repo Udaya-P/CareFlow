@@ -8,7 +8,7 @@ It is a learning project that uses fictional data. It is not ready for real medi
 
 - **The backend decides.** The app hides pages and buttons a user cannot use, but that is for convenience. Every rule and permission is enforced by the API.
 - **Show what the API says.** After a change, the app loads the data again instead of guessing the new state.
-- **Few dependencies.** React, React Router, Axios, Tailwind CSS and `lucide-react` for icons.
+- **Few dependencies.** React, React Router, Axios, Tailwind CSS, `lucide-react` for icons and Recharts for charts.
 
 ## Directory structure
 
@@ -21,7 +21,9 @@ frontend/
 │   │   └── layout/     # Public and portal layouts, navigation
 │   ├── context/        # Signed-in user, toast messages
 │   ├── features/       # Screens and parts shared by several roles
+│   │   ├── analytics/
 │   │   ├── appointments/
+│   │   ├── documentation/
 │   │   ├── notifications/
 │   │   ├── queue/
 │   │   ├── records/
@@ -43,9 +45,9 @@ A component used by one page stays in `pages/`. One used by several roles goes i
 |---|---|
 | Public | `/`, `/login`, `/register`, `/unauthorized` |
 | Patient | `/patient`, `/patient/doctors`, `/patient/doctors/:id/book`, `/patient/appointments`, `/patient/appointments/:id`, `/patient/queue`, `/patient/records`, `/patient/records/:id`, `/patient/account` |
-| Doctor | `/doctor`, `/doctor/schedule`, `/doctor/appointments`, `/doctor/appointments/:id`, `/doctor/queue`, `/doctor/consultations/:id`, `/doctor/records`, `/doctor/records/:id`, `/doctor/account` |
+| Doctor | `/doctor`, `/doctor/schedule`, `/doctor/appointments`, `/doctor/appointments/:id`, `/doctor/queue`, `/doctor/consultations/:id`, `/doctor/records`, `/doctor/records/:id`, `/doctor/analytics`, `/doctor/account` |
 | Receptionist | `/receptionist`, `/receptionist/appointments`, `/receptionist/queue`, `/receptionist/account` |
-| Admin | `/admin`, `/admin/appointments`, `/admin/queue`, `/admin/clinics`, `/admin/account` |
+| Admin | `/admin`, `/admin/appointments`, `/admin/queue`, `/admin/clinics`, `/admin/analytics`, `/admin/account` |
 
 Every portal also has `notifications`. Any other address shows a "not found" page. Portal pages are loaded only when they are first opened.
 
@@ -62,9 +64,9 @@ The role always comes from `/api/auth/me/`, never from a token.
 | Role | Workflow |
 |---|---|
 | Patient | Register, find a doctor, book, reschedule or cancel, follow the queue token, read completed records and prescriptions |
-| Doctor | Manage slots, call or skip patients, run the consultation, write the record and prescriptions, complete the visit |
+| Doctor | Manage slots, call or skip patients, run the consultation, write the record and prescriptions, complete the visit. Optionally generate and review an AI summary. |
 | Receptionist | Confirm, reschedule, cancel, check in, mark no-shows and follow the queue, for their own clinic |
-| Admin | The same appointment and queue work for every clinic, plus the clinic directory. No clinical records. |
+| Admin | The same appointment and queue work for every clinic, plus the clinic directory and analytics. No clinical records. |
 
 ## Authentication
 
@@ -124,6 +126,21 @@ While there is no live connection, queues, dashboards, appointment lists and not
 
 The bell in the header shows the unread count from the backend and the latest notifications. Each role has a full history at `/<role>/notifications`. Opening a notification marks it as read. Only a patient being called also shows a toast.
 
+## Documentation agent
+
+`DocumentationPanel` is on the consultation page and the doctor's record page. It uses the same WebSocket as everything else and loads summaries through REST.
+
+- It shows the steps that the server has reported, never an estimated percentage.
+- Generating waits until the record and prescriptions are saved, and is not offered while a job is running.
+- Live updates pause while a draft is being edited, so they cannot replace the text. Leaving the consultation page with an unsaved draft asks first.
+- A draft is marked as AI-generated until the doctor approves it.
+
+See [Clinical Documentation Agent](clinical-documentation-agent.md) for the rules.
+
+## Analytics
+
+Recharts is downloaded only when an analytics page is opened. Each chart has its values in a table under "Show values". Dates and filters are kept in the URL. The pages do not update by themselves. See [analytics](analytics.md) for the definitions.
+
 ## Reusable components
 
 | Component | Use |
@@ -171,7 +188,8 @@ npm run build   # Also checks types
 - **Live updates:** without a connection, changes can take up to 20 seconds to appear.
 - **Free times:** the booking page does not update while it is open. Choosing a time that was just taken shows a message and loads the times again.
 - **Search:** staff cannot search appointments by patient name or department, because the API has no such filter.
-- **Admin numbers:** the dashboard shows only counts the API already provides. Analytics are planned.
+- **Admin numbers:** the dashboard shows only counts for one day. Longer periods are on the analytics page.
+- **Draft on the record page:** leaving that page with an unsaved draft does not ask first.
 - **Doctor availability:** "Accepting bookings" can be changed only in Django Admin.
 - **Completed records** cannot be corrected.
 - **Tests** cover the access rules and token refresh, not the rendered pages.

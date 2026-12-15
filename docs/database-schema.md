@@ -162,6 +162,14 @@ erDiagram
         varchar status
         uuid reviewed_by_id FK "nullable"
         timestamptz reviewed_at "nullable"
+        jsonb sections
+        jsonb observations
+        jsonb steps
+        varchar source_fingerprint
+        timestamptz claimed_at "nullable"
+        smallint run_count
+        timestamptz generated_at "nullable"
+        varchar failure_code
         timestamptz created_at
         timestamptz updated_at
     }
@@ -205,7 +213,7 @@ The diagram cannot show one important rule: an availability slot may have many a
 | QueueEntry | `appointments` | A checked-in appointment's place in the doctor's daily queue | `appointment`, `doctor`, `queue_date`, `token_number` |
 | MedicalRecord | `medical_records` | The doctor's notes for one appointment | `clinical_notes`, `diagnosis`, `treatment_plan` |
 | Prescription | `medical_records` | One prescribed medication | `medical_record`, `medication_name`, `dosage` |
-| AISummary | `ai_assistant` | One generated summary and its review. Never changes the clinical notes. | `medical_record`, `status`, `reviewed_by`, `reviewed_at` |
+| AISummary | `ai_assistant` | One generated summary and its review. Never changes the clinical notes. | `medical_record`, `status`, `sections`, `summary_text`, `source_fingerprint`, `reviewed_by` |
 | Notification | `notifications` | A message for one user | `user`, `appointment`, `notification_type`, `is_read`, `event_key`, `email_status` |
 
 ### Status values
@@ -268,10 +276,13 @@ Foreign keys, one-to-one uniqueness and `NOT NULL` are also enforced by PostgreS
 | QueueEntry | `queue_started_after_check_in` | Consultation does not start before check-in |
 | QueueEntry | `queue_completed_after_start` | Consultation does not finish before it starts |
 | AISummary | `ai_summary_review_matches_status` | Reviewer and review time are both set exactly when status is `APPROVED` or `REJECTED` |
+| AISummary | `ai_summary_one_active_job_per_record` | One `PENDING` summary per record. Rows without a fingerprint are not limited. |
 | Notification | `notification_read_at_matches_is_read` | `read_at` is set exactly when `is_read` is true |
 | Notification | `notification_unique_event_per_user` | A user has each `event_key` once. Rows without a key are not limited. |
 
 `Notification.event_key` prevents duplicate notifications and reminders. `email_status` and `email_claimed_at` make sure that only one worker sends each email. Rows created before these fields existed have no key and the status `NONE`, so they are never emailed. See [real-time updates and notifications](realtime-notifications.md#preventing-duplicates).
+
+`AISummary.source_fingerprint` identifies the record's content when a summary was requested, so an outdated draft cannot be approved. It is blank for rows that the agent did not write. `claimed_at` and `run_count` make sure that one worker runs each job, at most twice. See the [Clinical Documentation Agent](clinical-documentation-agent.md#background-jobs).
 
 ### Preventing double booking
 
@@ -342,9 +353,13 @@ These also apply to the API only. See [patient care](patient-care.md).
 - Allow one called or in-consultation patient for each doctor and date.
 - Change medical records and prescriptions only during the consultation. Prescriptions can be deleted only then.
 
+### By the AI summary services
+
+- Only the assigned doctor can generate, edit and review summaries.
+- Only the newest generated draft can be edited or approved, and only while the record is unchanged.
+
 ### By future service code
 
-- Decide which doctors may review an AI summary.
 - Enforce allowed status and role values. `TextChoices` is checked by `full_clean()`, not by PostgreSQL.
 
 ## Design decisions

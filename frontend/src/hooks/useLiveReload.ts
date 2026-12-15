@@ -13,6 +13,7 @@ export const QUEUE_EVENTS = [
 ]
 export const VISIT_EVENTS = ['appointment.', 'queue.', 'consultation.']
 export const NOTIFICATION_EVENTS = ['notification.']
+export const DOCUMENTATION_EVENTS = ['documentation.']
 export const COMPLETED_VISIT_EVENTS = ['consultation.completed']
 
 interface Options {

@@ -66,6 +66,8 @@ export function toApiError(error: unknown): ApiError {
     result.message = seconds
       ? `Too many attempts. Try again in ${seconds} seconds.`
       : 'Too many attempts. Wait a moment and try again.'
+  } else if (status === 503 && detail) {
+    result.message = detail
   }
   return result
 }

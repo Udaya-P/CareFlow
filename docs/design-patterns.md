@@ -1,6 +1,6 @@
 # Design patterns
 
-CareFlow deliberately uses four design patterns to tell people about changes to their visits. The Adapter pattern is planned for the AI features.
+CareFlow deliberately uses five design patterns. Four tell people about changes to their visits, and the Adapter connects the documentation agent to its language model.
 
 | Pattern | Category | Implementation |
 |---|---|---|
@@ -8,6 +8,7 @@ CareFlow deliberately uses four design patterns to tell people about changes to 
 | [Factory](#factory) | Creational | `NotificationFactory` |
 | [Strategy](#strategy) | Behavioral | `NotificationStrategy` and two implementations |
 | [Facade](#facade) | Structural | `NotificationFacade` |
+| [Adapter](#adapter) | Structural | `LLMAdapter` and `OllamaAdapter` |
 
 ```mermaid
 flowchart LR
@@ -125,6 +126,7 @@ This is a **simple factory**. It is not the Factory Method pattern from the "Gan
 | `announce(event_type, appointment, entry)` | Booking and queue services |
 | `remind(kind, appointment)` | The reminder task |
 | `notifications_read(user, notification)` | The notification API |
+| `documentation_changed(event_type, summary)` | The documentation agent's services |
 
 ```mermaid
 classDiagram
@@ -155,3 +157,52 @@ notifications.announce(EventType.APPOINTMENT_CANCELLED, appointment)
 
 - It must be called after the change and inside the transaction. Nothing enforces that.
 - It could grow into a place for unrelated logic. It must not contain booking or consultation rules.
+
+## Adapter
+
+**Problem:** the documentation agent needs two things from a language model: an answer in a given structure, and a choice between tools. Ollama offers them through its own requests, response objects and errors. The agent should not depend on those.
+
+**Implementation**
+
+| Role | Code | File |
+|---|---|---|
+| Target interface | `LLMAdapter`, with `generate_structured` and `choose_tool` | [adapters.py](../backend/apps/ai_assistant/adapters.py) |
+| Adapter | `OllamaAdapter` | [adapters.py](../backend/apps/ai_assistant/adapters.py) |
+| Adapted class | `ollama.Client` | The `ollama` package |
+| Client | `DocumentationAgent` | [agent.py](../backend/apps/ai_assistant/agent.py) |
+
+```mermaid
+classDiagram
+    class DocumentationAgent
+    class LLMAdapter {
+        <<abstract>>
+        +model_name
+        +generate_structured(system, prompt, schema, timeout, max_tokens)
+        +choose_tool(system, prompt, tools, timeout)
+    }
+    class OllamaAdapter
+    class OllamaClient["ollama.Client"] {
+        +chat(model, messages, format, tools, options)
+    }
+    DocumentationAgent --> LLMAdapter
+    LLMAdapter <|-- OllamaAdapter
+    OllamaAdapter --> OllamaClient : translates
+```
+
+| The agent's side | Ollama's side |
+|---|---|
+| A Pydantic class | A JSON schema in `format`, and JSON text in the answer |
+| `Tool` objects and a chosen name | Function definitions and `tool_calls` |
+| `LLMUnavailable`, `LLMTimeout`, `LLMModelMissing`, `LLMInvalidResponse` | Connection errors, `httpx` timeouts, status 404 and unreadable answers |
+
+**Benefits**
+
+- The graph, prompts and validation contain nothing about Ollama.
+- Tests replace the model with a small class that implements `LLMAdapter`, so they need no running model.
+- The rule that clinical text stays on this computer is enforced in one place.
+
+**Trade-offs**
+
+- The interface covers only what this agent needs. Streaming and conversations are not possible.
+- Prompts are still tuned for Mistral. Another model would need new prompts and new testing.
+- There is only one implementation, so the abstraction pays off mainly in tests.

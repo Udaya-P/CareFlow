@@ -25,6 +25,12 @@ class EventType(StrEnum):
     QUEUE_POSITION_CHANGED = "queue.position_changed"
     CONSULTATION_STARTED = "consultation.started"
     CONSULTATION_COMPLETED = "consultation.completed"
+    DOCUMENTATION_REQUESTED = "documentation.requested"
+    DOCUMENTATION_PROGRESS = "documentation.progress"
+    DOCUMENTATION_COMPLETED = "documentation.completed"
+    DOCUMENTATION_FAILED = "documentation.failed"
+    DOCUMENTATION_APPROVED = "documentation.approved"
+    DOCUMENTATION_REJECTED = "documentation.rejected"
     NOTIFICATION_CREATED = "notification.created"
     NOTIFICATION_UPDATED = "notification.updated"
 

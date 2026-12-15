@@ -2,6 +2,7 @@ import {
   Building2,
   CalendarClock,
   CalendarDays,
+  ChartColumn,
   ClipboardList,
   FileText,
   LayoutDashboard,
@@ -31,6 +32,7 @@ export const navigation: Record<Role, NavItem[]> = {
     { label: 'Appointments', to: '/doctor/appointments', icon: CalendarDays },
     { label: 'My schedule', to: '/doctor/schedule', icon: CalendarClock },
     { label: 'Medical records', to: '/doctor/records', icon: FileText },
+    { label: 'Analytics', to: '/doctor/analytics', icon: ChartColumn },
   ],
   RECEPTIONIST: [
     { label: 'Dashboard', to: '/receptionist', icon: LayoutDashboard },
@@ -42,6 +44,7 @@ export const navigation: Record<Role, NavItem[]> = {
     { label: 'Appointments', to: '/admin/appointments', icon: ClipboardList },
     { label: 'Queues', to: '/admin/queue', icon: ListOrdered },
     { label: 'Clinics', to: '/admin/clinics', icon: Building2 },
+    { label: 'Analytics', to: '/admin/analytics', icon: ChartColumn },
   ],
 }
 
