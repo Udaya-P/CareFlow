@@ -22,6 +22,13 @@ Clinic chains often run each branch on separate tools. Patients struggle to find
 
 See the [database schema](docs/database-schema.md) for the ER diagram, constraints and design decisions.
 
+**Phase 3: seeding and authentication (in progress)**
+
+- [x] Initial clinics, departments, staff and availability slots
+- [ ] Optional synthetic patient data
+- [ ] JWT registration, login and token refresh
+- [ ] Role-based access control
+
 The features below do not have APIs or screens yet.
 
 ## Planned features
@@ -131,7 +138,7 @@ python manage.py migrate
 
 Migrations also install PostgreSQL's bundled `btree_gist` extension. `careflow_user` can do this because it owns the database.
 
-To use Django Admin, create an account with `python manage.py createsuperuser`.
+To use Django Admin, create an account with `python manage.py createsuperuser`, or let [`seed_initial`](#initial-data) create one.
 
 ### 3. Frontend
 
@@ -140,6 +147,60 @@ cd frontend
 npm ci
 cp .env.example .env
 ```
+
+## Initial data
+
+`seed_initial` fills the database with fictional clinics and staff for local development. It creates no patients or appointments.
+
+### 1. Set the credentials
+
+Choose your own values in `backend/.env`. Both passwords are blank in `.env.example` on purpose.
+
+| Variable | Purpose |
+|---|---|
+| `SEED_STAFF_PASSWORD` | Shared by every seeded doctor and receptionist |
+| `SEED_ADMIN_USERNAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | The administrator. Needed only when no active administrator exists. |
+
+Passwords must pass Django's password checks, and the two must be different.
+
+> **Development only.** All seeded staff share one password, so never use these accounts in production. The command refuses to run unless `DJANGO_DEBUG=True`.
+
+### 2. Run the command
+
+Run these in `backend/` with the virtual environment active:
+
+```bash
+python manage.py seed_initial            # 7 days of availability
+python manage.py seed_initial --days 14  # 1 to 30 days
+```
+
+On an empty database it creates:
+
+| Record | Count |
+|---|---|
+| Clinics | 4: Bellandur, Sarjapur, Whitefield and Koramangala |
+| Departments | 12: General Medicine, Dermatology and Orthopedics in each clinic |
+| Doctors | 24: two in each department |
+| Receptionists | 4: one for each clinic |
+| Administrators | 1 |
+| User accounts in total | 29 |
+| Availability slots | Up to 1,728 for 7 days |
+
+Slots last 30 minutes and run Monday to Saturday, 09:00–12:00 and 14:00–17:00 in Asia/Kolkata. The window includes today. Slots that have already started are left out, so running it during a working day creates fewer.
+
+Usernames look like `dr.aarav.menon` and `reception.bellandur`. The full list is in [seed_data.py](backend/apps/clinics/seed_data.py). The administrator can open Django Admin. Doctors and receptionists cannot.
+
+### Running it again
+
+It is safe to run the command again. Existing records are counted but never changed, including passwords, fees and deactivated slots. Running it on a later day adds slots for the new dates and keeps the old ones. A new slot that would overlap a different active slot is skipped and reported. If anything fails, nothing is saved.
+
+Changing `SEED_STAFF_PASSWORD` later does not change existing accounts. Use `python manage.py changepassword <username>` instead.
+
+Deactivate a seeded department instead of renaming it. Departments are matched by name, so a renamed one would be created again.
+
+### Check the data
+
+Sign in at http://localhost:8000/admin/ as the administrator. Filter **Users** by role, **Doctors** by clinic, and **Availability slots** by clinic or start time.
 
 ## Environment variables
 
@@ -155,6 +216,7 @@ Real `.env` files are ignored by Git. Commit only `.env.example`.
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL database and credentials |
 | `DB_HOST`, `DB_PORT` | Default to `localhost` and `5432` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated frontend origins allowed to call the API |
+| `SEED_*` | Development accounts. See [Initial data](#initial-data). |
 
 **`frontend/.env`**
 
