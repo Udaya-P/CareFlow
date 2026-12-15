@@ -33,6 +33,9 @@ celerybeat-schedule*
 celerybeat.pid
 dump.rdb
 
+# Database exports
+*.dump
+
 # Node / Vite
 node_modules/
 dist/

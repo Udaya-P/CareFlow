@@ -44,7 +44,7 @@ On a Mac with an M4 chip and 16 GB of memory, the model used 5.5 GB while loaded
 | Variable | Default | Purpose |
 |---|---|---|
 | `AI_ENABLED` | `False` | Turns the agent on |
-| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Must be a local address |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Must be a local address, or `host.docker.internal` from [Docker](setup.md#ollama-with-docker) |
 | `OLLAMA_MODEL` | `mistral:7b` | Must be a model that runs locally |
 | `OLLAMA_TIMEOUT_SECONDS` | `180` | Limit for one request to the model |
 | `AI_MAX_INPUT_LENGTH` | `3000` | Characters of text. Longer records are refused, never cut short. |

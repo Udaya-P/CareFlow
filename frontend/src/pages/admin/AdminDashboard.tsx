@@ -63,7 +63,7 @@ export default function AdminDashboard() {
   useLiveReload(clinics.reload, VISIT_EVENTS, { delay: 2000 })
   useLiveReload(activity.reload, VISIT_EVENTS, { delay: 2000 })
   const link = (params: Record<string, string>) =>
-    `/admin/appointments?${new URLSearchParams({ date_from: date, date_to: date, ...params })}`
+    `/manage/appointments?${new URLSearchParams({ date_from: date, date_to: date, ...params })}`
 
   return (
     <>
@@ -72,10 +72,10 @@ export default function AdminDashboard() {
         description={formatDate(date)}
         actions={
           <>
-            <LinkButton to="/admin/queue" variant="secondary">
+            <LinkButton to="/manage/queue" variant="secondary">
               Open queues
             </LinkButton>
-            <LinkButton to="/admin/appointments">Open appointments</LinkButton>
+            <LinkButton to="/manage/appointments">Open appointments</LinkButton>
           </>
         }
       />
@@ -111,7 +111,7 @@ export default function AdminDashboard() {
             )}
           </AsyncContent>
         </section>
-        <Card title="Clinics" action={<TextLink to="/admin/clinics">Open directory</TextLink>}>
+        <Card title="Clinics" action={<TextLink to="/manage/clinics">Open directory</TextLink>}>
           <AsyncContent {...clinics} onRetry={clinics.reload}>
             {(rows) => (
               <DataTable

@@ -103,7 +103,7 @@ export const router = createBrowserRouter([
         ],
       },
       {
-        path: 'admin',
+        path: 'manage',
         element: <RequireRole role="ADMIN" />,
         children: [
           { index: true, ...page(() => import('../pages/admin/AdminDashboard')) },

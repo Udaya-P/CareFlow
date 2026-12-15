@@ -6,7 +6,7 @@ export const homePaths: Record<Role, string> = {
   PATIENT: '/patient',
   DOCTOR: '/doctor',
   RECEPTIONIST: '/receptionist',
-  ADMIN: '/admin',
+  ADMIN: '/manage',
 }
 
 /** What a role's pages should do for the current visitor. */

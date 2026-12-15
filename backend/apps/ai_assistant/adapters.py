@@ -21,6 +21,8 @@ CONTEXT_TOKENS = 8192
 CHOICE_TOKENS = 100
 # Frees several gigabytes of memory soon after the last request.
 KEEP_ALIVE = "2m"
+# The second name is how a Docker container reaches its own host.
+LOCAL_HOSTS = {"localhost", "host.docker.internal"}
 
 
 class LLMError(Exception):
@@ -165,7 +167,7 @@ def _check_is_local(base_url, model_name):
     try:
         is_local = ipaddress.ip_address(host).is_loopback
     except ValueError:
-        is_local = host == "localhost"
+        is_local = host in LOCAL_HOSTS
     if not is_local:
         raise ImproperlyConfigured("OLLAMA_BASE_URL must be a local address.")
     # Ollama runs these on its own servers, even through a local address.

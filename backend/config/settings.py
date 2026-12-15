@@ -155,7 +155,7 @@ REST_FRAMEWORK = {
 
 JWT_SIGNING_KEY = env("JWT_SIGNING_KEY")
 if not JWT_SIGNING_KEY.strip():
-    raise ImproperlyConfigured("Set JWT_SIGNING_KEY in backend/.env.")
+    raise ImproperlyConfigured("Set JWT_SIGNING_KEY in your .env file.")
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
@@ -305,6 +305,8 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
 STATIC_URL = "static/"
+# Filled by collectstatic and served by NGINX in Docker.
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

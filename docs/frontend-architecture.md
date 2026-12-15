@@ -47,7 +47,7 @@ A component used by one page stays in `pages/`. One used by several roles goes i
 | Patient | `/patient`, `/patient/doctors`, `/patient/doctors/:id/book`, `/patient/appointments`, `/patient/appointments/:id`, `/patient/queue`, `/patient/records`, `/patient/records/:id`, `/patient/account` |
 | Doctor | `/doctor`, `/doctor/schedule`, `/doctor/appointments`, `/doctor/appointments/:id`, `/doctor/queue`, `/doctor/consultations/:id`, `/doctor/records`, `/doctor/records/:id`, `/doctor/analytics`, `/doctor/account` |
 | Receptionist | `/receptionist`, `/receptionist/appointments`, `/receptionist/queue`, `/receptionist/account` |
-| Admin | `/admin`, `/admin/appointments`, `/admin/queue`, `/admin/clinics`, `/admin/analytics`, `/admin/account` |
+| Admin | `/manage`, `/manage/appointments`, `/manage/queue`, `/manage/clinics`, `/manage/analytics`, `/manage/account` |
 
 Every portal also has `notifications`. Any other address shows a "not found" page. Portal pages are loaded only when they are first opened.
 

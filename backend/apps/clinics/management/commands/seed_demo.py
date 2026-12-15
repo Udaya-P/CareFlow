@@ -88,7 +88,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         require_debug("seed_demo")
         if os.environ.get("SEED_DEMO_ENABLED", "").strip().lower() != "true":
-            raise CommandError("Set SEED_DEMO_ENABLED=True in backend/.env first.")
+            raise CommandError("Set SEED_DEMO_ENABLED=True in your .env file first.")
 
         if self.demo_dataset_exists():
             self.stdout.write(
@@ -147,7 +147,7 @@ class Command(BaseCommand):
         name = "SEED_PATIENT_PASSWORD"
         self.password = os.environ.get(name, "")
         if not self.password:
-            raise CommandError(f"Set {name} in backend/.env first.")
+            raise CommandError(f"Set {name} in your .env file first.")
         check_password_strength(name, self.password)
         for other in ("SEED_STAFF_PASSWORD", "SEED_ADMIN_PASSWORD"):
             if self.password == os.environ.get(other):
